@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What pushes Antarctic icebergs</title>
+<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible 60-day iceberg paths. A held-out test reports forecast error against a stay-put guess.">
+<meta name="description" content="Drift and spreading fields of Antarctic icebergs, inferred from 155,000 daily scatterometer positions with Stochastic Force Inference.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #e8edf1; --panel: #f6f8fa; --ink: #13202c; --ink-2: #465564; --ink-3: #6f7d8c; --rule: #c7d1da;
+  --ocean: #d9e2ea; --land: #ffffff; --shelf: #eef3f7; --coast: #8293a4; --halo: rgba(232,237,241,.86);
+  --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --cloud: #d03b3b; --warn: #fbb315;
+  --f: "Archivo", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
+  --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
+  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
+  --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
+  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--f); }
+.app { height: 100dvh; display: flex; gap: 18px; padding: 16px; align-items: stretch; }
+.mapwrap { position: relative; flex: 0 0 auto; height: 100%; aspect-ratio: 1; max-width: calc(100vw - 380px); }
+canvas { width: 100%; height: 100%; display: block; border-radius: 6px; background: var(--ocean); cursor: crosshair; }
+.panel { flex: 1 1 320px; min-width: 300px; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.panel > * { flex: none; }
+h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
+.lede { margin: 0; color: var(--ink-2); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg button { font: 500 13px var(--f); border: 0; padding: 6px 12px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.key { display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.ramp { height: 10px; border-radius: 2px; background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+.ticks { display: flex; justify-content: space-between; font: 400 11.5px var(--mono); color: var(--ink-3); }
+.row { display: flex; align-items: center; gap: 8px; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; }
+.card h2 { font: 600 13px var(--f); margin: 0; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile .v { font: 600 24px/1.1 var(--f); }
+.tile .l { font-size: 12px; color: var(--ink-2); }
+.warn { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
+.warn svg { flex: none; margin-top: 2px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 6px 9px; font: 400 12px/1.4 var(--mono); color: var(--ink); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.play { font: 500 13px var(--f); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.chips button { padding: 5px 10px; }
+.sub { font-size: 12.5px; color: var(--ink-2); }
+.bars { display: grid; gap: 4px; font-size: 12px; }
+.bar { display: grid; grid-template-columns: 84px 1fr 64px; align-items: center; gap: 8px; color: var(--ink-2); cursor: pointer; }
+.bar i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--seq-lo); }
+.bar.on { color: var(--ink); font-weight: 600; } .bar.on i { background: var(--seq-hi); }
+.bar span:last-child { text-align: right; font-family: var(--mono); }
+.foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
+.foot a { color: inherit; }
+@media (max-width: 860px) { .app { flex-direction: column; height: auto; } .mapwrap { width: 100%; height: auto; max-width: none; } .panel { max-width: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mapwrap">
+    <canvas id="map" role="img" aria-label="Polar map of Antarctica. Arrows show the average daily drift of free-floating icebergs inferred from 155,000 satellite positions; shading shows drift speed or spreading."></canvas>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+  <aside class="panel">
+    <div style="display:grid;gap:6px">
+      <h1>What pushes Antarctic icebergs</h1>
+      <p class="lede">An equation of motion fitted to <span id="nMoving"></span> daily positions of <span id="nBergs"></span> free-floating icebergs (1978–2026): a steady drift plus random spreading.</p>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="seg" role="group" aria-label="Time split">
+          <button data-view="all" aria-pressed="true">All years</button>
+          <button data-view="season" aria-pressed="false">By season</button>
+          <button data-view="period" aria-pressed="false">By period</button>
+        </div>
+        <button id="play" class="play" hidden aria-label="Play">▶ Play</button>
+      </div>
+      <div class="seg chips" id="chips" role="group" aria-label="Pick one" hidden></div>
+      <div id="subInfo" class="sub"></div>
+      <div id="bars" class="bars" hidden></div>
+      <div id="caveat" class="warn" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 12.5H1z" fill="var(--warn)"/><path d="M7 5v3.6M7 10.2v.1" stroke="#0b0b0b" stroke-width="1.5" stroke-linecap="round"/></svg><span>Each period was tracked by different satellites and bergs, so part of a difference can be the sensor. <b>2011–2017 vs 2018–2026</b> both use ASCAT: the fairest pair.</span></div>
+    </div>
+    <div class="seg" role="group" aria-label="Background layer">
+      <button id="bSpeed" aria-pressed="true">Drift speed</button>
+      <button id="bSpread" aria-pressed="false">Spreading</button>
+    </div>
+    <div class="key">
+      <div id="keyTitle">Drift speed, km per day</div>
+      <div class="ramp"></div>
+      <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
+      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Drift direction, one arrow per 240 km; length = speed</div>
+      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Faint: speed under 2× its error</div>
+    </div>
+    <div class="card">
+      <h2>Drop an iceberg</h2>
+      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible 60-day paths from that point.</div>
+    </div>
+    <div class="card">
+      <h2>Tested on <span id="vBergs"></span> icebergs it never saw</h2>
+      <div class="tiles">
+        <div class="tile"><div class="v"><span id="vModel"></span> km</div><div class="l">30-day forecast error, model</div></div>
+        <div class="tile"><div class="v"><span id="vStill"></span> km</div><div class="l">if you guess "stays put"</div></div>
+      </div>
+      <div class="warn"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 12.5H1z" fill="var(--warn)"/><path d="M7 5v3.6M7 10.2v.1" stroke="#0b0b0b" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span><b>Spread too narrow:</b> only <span id="v90"></span> of real positions fell inside the 90% area. Trust the direction, not the width of the cloud.</span></div>
+    </div>
+    <div class="foot">Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading). EPSG:3031. <a href="../">&larr; Animated tracks</a></div>
+  </aside>
+</div>
+<script>
+(async () => {
+const DATA = /*DATA*/null ?? await (await fetch('forces.json')).json();
+const SPLITS = /*SPLITS*/null ?? await (await fetch('splits.json')).json();
+const G = DATA.grid, N = G.n, S0 = DATA.summary;
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
+$('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
+$('vBergs').textContent = S0.validation.bergs; $('vModel').textContent = fmt(S0.validation.err_model_km);
+$('vStill').textContent = fmt(S0.validation.err_still_km); $('v90').textContent = fmt(100 * S0.validation.inside90) + '%';
+$('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
+
+// grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
+const val = (a, ix, iy) => (ix < 0 || iy < 0 || ix >= N || iy >= N) ? null : a[iy * N + ix];
+const speed = G.fx.map((fx, i) => fx == null ? null : Math.hypot(fx, G.fy[i]));
+let xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9;
+speed.forEach((s, i) => { if (s == null) return; const x = G.x0 + (i % N) * G.step, y = G.x0 + Math.floor(i / N) * G.step;
+  xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); });
+const half = Math.max(xmax - xmin, ymax - ymin) / 2 + 250, cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
+const pct = (arr, p) => { const a = arr.filter(v => v != null).sort((a, b) => a - b); return a[Math.floor(p * (a.length - 1))]; };
+const LAYERS = {
+  speed: {arr: speed, max: pct(speed, 0.97), title: 'Drift speed, km per day', d: 0},
+  spread: {arr: G.D, max: pct(G.D, 0.97), title: 'Spreading, km² per day (random wandering)', d: 0},
+};
+let layer = 'speed';
+
+const cv = $('map'), ctx = cv.getContext('2d');
+let S = 0, DPR = 1, base = null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const toPx = (x, y) => [(x - cx + half) / (2 * half) * S, (cy + half - y) / (2 * half) * S];
+const toKm = (px, py) => [px / S * 2 * half + cx - half, cy + half - py / S * 2 * half];
+function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function ramp(t) { const a = hex(css('--seq-lo')), b = hex(css('--seq-hi')); t = Math.max(0, Math.min(1, t));
+  return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')'; }
+
+const FIELDS = {all: {fx: G.fx, fy: G.fy, sd: G.sd, D: G.D}, ...SPLITS};
+const VIEWS = {all: ['all'], season: ['DJF', 'MAM', 'JJA', 'SON'], period: ['1978-2002', '2003-2009', '2011-2017', '2018-2026']};
+const NAME = {all: 'All years', DJF: 'Summer', MAM: 'Autumn', JJA: 'Winter', SON: 'Spring', '1978-2002': '1978–2002', '2003-2009': '2003–2009', '2011-2017': '2011–2017', '2018-2026': '2018–2026'};
+const LONG = {DJF: 'Summer (Dec–Feb)', MAM: 'Autumn (Mar–May)', JJA: 'Winter (Jun–Aug)', SON: 'Spring (Sep–Nov)'};
+let F = FIELDS.all, cur = 'all', view = 'all';
+const median = a => { const v = a.filter(x => x != null).sort((p, q) => p - q); return v[Math.floor(v.length / 2)]; };
+const MED = {}; for (const k in FIELDS) MED[k] = median(FIELDS[k].fx.map((fx, i) => fx == null ? null : Math.hypot(fx, FIELDS[k].fy[i])));
+let overlay = null;
+function drawStatic() {
+  overlay = document.createElement('canvas'); overlay.width = overlay.height = S * DPR;
+  const b = overlay.getContext('2d'); b.scale(DPR, DPR);
+  b.strokeStyle = css('--ink'); b.globalAlpha = 0.07; b.lineWidth = 0.7; b.beginPath();
+  for (const t of DATA.tracks) { for (let k = 0; k < t.length; k += 2) { const [px, py] = toPx(t[k], t[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); } }
+  b.stroke(); b.globalAlpha = 1;
+  for (const p of DATA.coast) { b.beginPath(); for (let k = 0; k < p.r.length; k += 2) { const [px, py] = toPx(p.r[k], p.r[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); }
+    b.closePath(); b.fillStyle = p.k === 'land' ? css('--land') : css('--shelf'); b.fill();
+    b.beginPath(); for (let k = 2; k < p.r.length; k += 2) { const seam = Math.abs(p.r[k]) < 3 && Math.abs(p.r[k - 2]) < 3;
+      const [ax, ay] = toPx(p.r[k - 2], p.r[k - 1]), [bx, by] = toPx(p.r[k], p.r[k + 1]); if (!seam) { b.moveTo(ax, ay); b.lineTo(bx, by); } }
+    b.strokeStyle = css('--coast'); b.lineWidth = 0.6; b.stroke(); }
+}
+function drawBase() {
+  if (!overlay) drawStatic();
+  base = base && base.width === S * DPR ? base : Object.assign(document.createElement('canvas'), {width: S * DPR, height: S * DPR});
+  const b = base.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  b.fillStyle = css('--ocean'); b.fillRect(0, 0, S, S);
+  const L = LAYERS[layer], arr = layer === 'speed' ? F.fx.map((fx, i) => fx == null ? null : Math.hypot(fx, F.fy[i])) : F.D, cell = G.step / (2 * half) * S;
+  const sm = document.createElement('canvas'); sm.width = sm.height = N; const sc = sm.getContext('2d'), img = sc.createImageData(N, N);
+  const lo = hex(css('--seq-lo')), hi = hex(css('--seq-hi'));
+  arr.forEach((v, i) => { if (v == null) return; const t = Math.max(0, Math.min(1, v / L.max)), row = N - 1 - Math.floor(i / N), o = 4 * (row * N + i % N);
+    for (let k = 0; k < 3; k++) img.data[o + k] = Math.round(lo[k] + (hi[k] - lo[k]) * t); img.data[o + 3] = 255; });
+  sc.putImageData(img, 0, 0);
+  const [gx0, gy0] = toPx(G.x0 - G.step / 2, G.x0 + (N - 0.5) * G.step);
+  b.imageSmoothingEnabled = true; b.drawImage(sm, gx0, gy0, N * cell, N * cell);
+  b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(overlay, 0, 0); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const sp = 3, maxLen = sp * cell * 0.9, vmax = pct(speed, 0.9), ink = css('--ink'), halo = css('--ocean');
+  b.lineCap = 'round'; b.lineJoin = 'round';
+  for (let iy = 0; iy < N; iy += sp) for (let ix = 0; ix < N; ix += sp) {
+    const fx = val(F.fx, ix, iy); if (fx == null) continue;
+    const fy = val(F.fy, ix, iy), s = Math.hypot(fx, fy), sd = val(F.sd, ix, iy); if (!s) continue;
+    const [px, py] = toPx(G.x0 + ix * G.step, G.x0 + iy * G.step);
+    const len = Math.max(3, Math.min(1, s / vmax) * maxLen), ux = fx / s, uy = -fy / s;
+    const x0 = px - ux * len / 2, y0 = py - uy * len / 2, x1 = px + ux * len / 2, y1 = py + uy * len / 2, h = Math.min(5, len * 0.45);
+    b.globalAlpha = s >= 2 * sd ? 1 : 0.35;
+    b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1);
+    b.moveTo(x1 - ux * h - uy * h * 0.6, y1 - uy * h + ux * h * 0.6); b.lineTo(x1, y1); b.lineTo(x1 - ux * h + uy * h * 0.6, y1 - uy * h - ux * h * 0.6);
+    b.strokeStyle = halo; b.lineWidth = 3.4; b.stroke(); b.strokeStyle = ink; b.lineWidth = 1.5; b.stroke();
+  }
+  b.globalAlpha = 1;
+  $('keyTitle').textContent = L.title;
+  $('k0').textContent = '0'; $('k1').textContent = fmt(L.max / 2, L.max < 10 ? 1 : 0); $('k2').textContent = fmt(L.max, L.max < 10 ? 1 : 0) + '+';
+}
+function mix(a, b, t) { const o = {}; for (const k of ['fx', 'fy', 'sd', 'D']) o[k] = a[k].map((v, i) => v == null || b[k][i] == null ? (t < 0.5 ? v : b[k][i]) : v + (b[k][i] - v) * t); return o; }
+function panel() {
+  const list = VIEWS[view];
+  $('chips').hidden = $('play').hidden = $('bars').hidden = list.length < 2; $('caveat').hidden = view !== 'period';
+  $('chips').innerHTML = list.length < 2 ? '' : list.map(k => '<button data-k="' + k + '" aria-pressed="' + (k === cur) + '">' + NAME[k] + '</button>').join('');
+  const top = Math.max(...list.map(k => MED[k]));
+  $('bars').innerHTML = list.length < 2 ? '' : '<div class="sub">Median drift speed, km per day</div>' + list.map(k => '<div class="bar' + (k === cur ? ' on' : '') + '" data-k="' + k + '"><span>' + NAME[k] + '</span><i style="width:' + (100 * MED[k] / top).toFixed(1) + '%"></i><span>' + fmt(MED[k], 1) + '</span></div>').join('');
+  const s = cur === 'all' ? {fixes: S0.moving, bergs: S0.bergs} : SPLITS[cur];
+  $('subInfo').textContent = (LONG[cur] || NAME[cur]) + ': ' + fmt(s.fixes) + ' positions, ' + s.bergs + ' bergs' + (s.sensors ? ' · ' + s.sensors.join(', ').toUpperCase() : '');
+}
+function show(k) { cur = k; F = FIELDS[k]; panel(); drawBase(); draw(); }
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing = false, playRaf = 0;
+function play() {
+  playing = !playing; $('play').textContent = playing ? '❚❚ Pause' : '▶ Play'; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  if (!playing) { cancelAnimationFrame(playRaf); return; }
+  let from = cur, t0 = performance.now();
+  const step = now => {
+    if (!playing) return;
+    const list = VIEWS[view], to = list[(list.indexOf(from) + 1) % list.length], e = (now - t0) / 1400;
+    if (e >= 1.8) { from = to; t0 = now; show(to); }
+    else if (e < 1 && !reduce) { F = mix(FIELDS[from], FIELDS[to], e * e * (3 - 2 * e)); drawBase(); draw(); }
+    playRaf = requestAnimationFrame(step);
+  };
+  playRaf = requestAnimationFrame(step);
+}
+// ---- simulation (Euler-Maruyama, dt = 1 day, bilinear on the grid)
+function sample(x, y) {
+  const gx = (x - G.x0) / G.step, gy = (y - G.x0) / G.step, ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy;
+  let w = 0, fx = 0, fy = 0, D = 0;
+  for (const [dx, dy, ww] of [[0, 0, (1 - tx) * (1 - ty)], [1, 0, tx * (1 - ty)], [0, 1, (1 - tx) * ty], [1, 1, tx * ty]]) {
+    const a = val(F.fx, ix + dx, iy + dy); if (a == null || ww === 0) continue;
+    w += ww; fx += ww * a; fy += ww * val(F.fy, ix + dx, iy + dy); D += ww * val(F.D, ix + dx, iy + dy);
+  }
+  return w < 0.25 ? null : [fx / w, fy / w, Math.max(0.05, D / w)];
+}
+let rngS = 1; const rnd = () => (rngS = (rngS * 16807) % 2147483647) / 2147483647;
+const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+const DAYS = 60, NP = 200; let sim = null, anim = 0;
+function runSim(x0, y0) {
+  if (!sample(x0, y0)) { $('simText').textContent = 'No data there: pick a spot with shading (where free-floating bergs were seen).'; return; }
+  rngS = 12345; const P = [];
+  for (let p = 0; p < NP; p++) { const path = [[x0, y0]]; let x = x0, y = y0;
+    for (let d = 0; d < DAYS; d++) { const f = sample(x, y); if (!f) break; const s = Math.sqrt(2 * f[2]);
+      x += f[0] + s * gauss(); y += f[1] + s * gauss(); path.push([x, y]); }
+    P.push(path); }
+  sim = {P, x0, y0, t0: performance.now()};
+  cancelAnimationFrame(anim); tick();
+}
+function stats(day) {
+  const pts = sim.P.filter(p => p.length > day).map(p => p[day]);
+  if (!pts.length) return null;
+  const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const r = pts.map(p => Math.hypot(p[0] - mx, p[1] - my)).sort((a, b) => a - b);
+  return {mx, my, r50: r[Math.floor(r.length / 2)], n: pts.length, dist: Math.hypot(mx - sim.x0, my - sim.y0)};
+}
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(base, 0, 0, S, S);
+  if (!sim) return;
+  const day = Math.min(DAYS, Math.floor((performance.now() - sim.t0) / 60)), col = css('--cloud');
+  ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.18;
+  for (const p of sim.P) { ctx.beginPath(); for (let d = 0; d <= Math.min(day, p.length - 1); d++) { const [px, py] = toPx(...p[d]); d ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.fillStyle = col;
+  for (const p of sim.P) { const q = p[Math.min(day, p.length - 1)]; const [px, py] = toPx(...q); ctx.beginPath(); ctx.arc(px, py, 1.8, 0, 7); ctx.fill(); }
+  const [sx, sy] = toPx(sim.x0, sim.y0); ctx.lineWidth = 2; ctx.strokeStyle = css('--ink'); ctx.fillStyle = css('--bg');
+  ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke();
+  const st = stats(day);
+  if (st) $('simText').innerHTML = '<span class="mono">Day ' + day + '</span> · typical berg moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of the centre' + (st.n < NP ? ' · ' + (NP - st.n) + ' left the data area' : '') + '.';
+  return day;
+}
+function tick() { const d = draw(); if (d < DAYS) anim = requestAnimationFrame(tick); }
+
+function resize() {
+  const r = cv.getBoundingClientRect(); S = Math.round(r.width); DPR = window.devicePixelRatio || 1;
+  cv.width = cv.height = S * DPR; overlay = null; base = null; drawBase(); draw();
+}
+const qs = new URLSearchParams(location.search); if (qs.get('theme')) document.documentElement.dataset.theme = qs.get('theme');
+if (qs.get('view')) setTimeout(() => { document.querySelector('[data-view="' + qs.get('view') + '"]').click(); if (qs.get('k')) show(qs.get('k')); }, 30);
+if (qs.get('layer') === 'spread') { layer = 'spread'; $('bSpeed').setAttribute('aria-pressed', false); $('bSpread').setAttribute('aria-pressed', true); }
+new ResizeObserver(resize).observe(cv);
+const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
+for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
+  layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
+cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
+const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, [x, y] = toKm(mx, my);
+  const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step), fx = val(F.fx, ix, iy), tip = $('tip');
+  if (fx == null) { tip.hidden = true; return; }
+  const fy = val(F.fy, ix, iy);
+  tip.innerHTML = NAME[cur] + '<br>drift ' + fmt(Math.hypot(fx, fy), 1) + ' ± ' + fmt(val(F.sd, ix, iy), 1) + ' km/day<br>' + dirName(fx, fy) + '<br>spreading ' + fmt(val(F.D, ix, iy)) + ' km²/day' + (cur === 'all' ? '<br>' + val(G.near, ix, iy) + ' positions within 150 km' : '');
+  tip.hidden = false; const w = tip.offsetWidth;
+  tip.style.left = (mx + 14 + w > r.width ? mx - w - 14 : mx + 14) + 'px'; tip.style.top = (my + 14) + 'px';
+});
+cv.addEventListener('mouseleave', () => $('tip').hidden = true);
+for (const btn of document.querySelectorAll('[data-view]')) btn.onclick = () => {
+  if (playing) play(); view = btn.dataset.view;
+  document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === btn));
+  show(VIEWS[view][view === 'season' ? 2 : 0]); };
+const pick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { if (playing) play(); show(k); } };
+$('chips').onclick = pick; $('bars').onclick = pick; $('play').onclick = play;
+panel();
+const themeObs = new MutationObserver(() => { overlay = null; drawBase(); draw(); }); themeObs.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+})();
+</script>
+</body>
+</html>
