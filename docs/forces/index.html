@@ -62,7 +62,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .bar span:last-child { text-align: right; font-family: var(--mono); }
 .sel { font: 400 13px var(--f); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 5px; padding: 3px 4px; }
 .scrub { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
-.scrub input { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--t0), var(--t1)); margin: 0; cursor: pointer; }
+.scrub input { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #0d0887, #4c02a1, #7e03a8, #a92395, #cc4778, #e56b5d, #f89441, #fdc328, #f0f921); margin: 0; cursor: pointer; }
 .scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .ok { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
@@ -256,7 +256,8 @@ function sample(x, y) {
 }
 let rngS = 1; const rnd = () => (rngS = (rngS * 16807) % 2147483647) / 2147483647;
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
-let DAYS = 60; const NP = 200; let sim = null, anim = 0;
+let DAYS = 60; const NP = 200;
+const PLASMA = ["#0d0887","#4c02a1","#7e03a8","#a92395","#cc4778","#e56b5d","#f89441","#fdc328","#f0f921"];   // time: dark blue = early, yellow = late let sim = null, anim = 0;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 $('mon').innerHTML = MONTHS.map((m, i) => '<option value="' + i + '"' + (i === new Date().getMonth() ? ' selected' : '') + '>' + m + '</option>').join('');
 function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step);
@@ -291,8 +292,9 @@ function draw() {
   if (!sim) return;
   const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS)));
   $('scrub').value = day; $('scrubLbl').textContent = 'day ' + day + ' / ' + DAYS;
-  const a = hex(css('--t0')), b = hex(css('--t1')), colAt = t => 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')';
-  const NB = Math.min(12, DAYS); ctx.lineWidth = 0.9; ctx.globalAlpha = 0.4; ctx.lineJoin = 'round';
+  const colAt = t => { t = Math.max(0, Math.min(1, t)) * (PLASMA.length - 1); const i = Math.min(PLASMA.length - 2, Math.floor(t)), f = t - i, a = hex(PLASMA[i]), b = hex(PLASMA[i + 1]);
+    return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')'; };
+  const NB = Math.min(12, DAYS); ctx.lineWidth = 1; ctx.globalAlpha = 0.55; ctx.lineJoin = 'round';
   for (let bk = 0; bk < NB; bk++) {               // paths coloured by time: light = early, dark = late
     const s0 = Math.floor(bk * DAYS / NB), s1 = Math.floor((bk + 1) * DAYS / NB); if (s0 >= day) break;
     ctx.strokeStyle = colAt((bk + 0.5) / NB); ctx.beginPath();
@@ -303,8 +305,8 @@ function draw() {
   ctx.globalAlpha = 1;
   ctx.strokeStyle = css('--ink-3'); ctx.lineWidth = 1;    // paths that left the data area: hollow ring where they stopped
   for (const p of sim.P) if (p.length - 1 < day) { const [px, py] = toPx(...p[p.length - 1]); ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 7); ctx.stroke(); }
-  ctx.fillStyle = colAt(day / DAYS);
-  for (const p of sim.P) if (p.length > day) { const [px, py] = toPx(...p[day]); ctx.beginPath(); ctx.arc(px, py, 2, 0, 7); ctx.fill(); }
+  ctx.fillStyle = colAt(day / DAYS); ctx.strokeStyle = css('--ink'); ctx.lineWidth = 0.6;
+  for (const p of sim.P) if (p.length > day) { const [px, py] = toPx(...p[day]); ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 7); ctx.fill(); ctx.stroke(); }
   // centre track with day labels
   const pts = sim.C.slice(0, day + 1).map((c, d) => c && [...toPx(...c), d]).filter(Boolean);
   if (pts.length > 1) {
