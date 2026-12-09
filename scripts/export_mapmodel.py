@@ -25,6 +25,7 @@ for k in range(12):
     clim = np.nanmean(c[ms == k], 0)[yi, xi]
     sic.append([int(round(100 * v)) if ok and np.isfinite(v) else 0 for v, ok in zip(clim, valid)])
 mm = json.load(open(f"{src}/map_model.json"))
+mm["size_edges_km"] = [min(v, 1e9) for v in mm["size_edges_km"]]          # JSON has no Infinity
 v = json.load(open(f"{src}/spread_experiments.json"))
 json.dump({"params": mm, "sic": sic, "validation": v}, open(out, "w"), separators=(",", ":"))
 print("wrote", out, mm)
