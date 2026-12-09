@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What pushes Antarctic icebergs</title>
-<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible 60-day iceberg paths with momentum, sea ice by month and berg size. A held-out test reports forecast error against a stay-put guess.">
+<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible iceberg paths, from a week to a year, with momentum, sea ice by month and berg size. A held-out test reports forecast error against a stay-put guess.">
 <meta name="description" content="Drift and spreading fields of Antarctic icebergs, inferred from 155,000 daily scatterometer positions with Stochastic Force Inference.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -108,8 +108,9 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="sub">Month <select id="mon" class="sel"></select></label>
         <label class="sub">Berg <select id="bsize" class="sel"><option value="0">small (&lt;28 km)</option><option value="1" selected>medium</option><option value="2">large (&gt;48 km)</option></select></label>
+        <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option>365</option></select></label>
       </div>
-      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible 60-day paths from that point.</div>
+      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point. Forecasts were tested at 30 days.</div>
     </div>
     <div class="card">
       <h2>Tested on <span id="vBergs"></span> icebergs it never saw</h2>
@@ -250,7 +251,7 @@ function sample(x, y) {
 }
 let rngS = 1; const rnd = () => (rngS = (rngS * 16807) % 2147483647) / 2147483647;
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
-const DAYS = 60, NP = 200; let sim = null, anim = 0;
+let DAYS = 60; const NP = 200; let sim = null, anim = 0;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 $('mon').innerHTML = MONTHS.map((m, i) => '<option value="' + i + '"' + (i === new Date().getMonth() ? ' selected' : '') + '>' + m + '</option>').join('');
 function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step);
@@ -258,7 +259,7 @@ function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Mat
 // momentum model: leftover velocity u persists (AR(1)); persistence and noise depend on sea ice and berg size
 function runSim(x0, y0) {
   if (!sample(x0, y0)) { $('simText').textContent = 'No data there: pick a spot with shading (where free-floating bergs were seen).'; return; }
-  const mon = +$('mon').value, f = MP.size_factor[+$('bsize').value] * MP.k;
+  const mon = +$('mon').value, f = MP.size_factor[+$('bsize').value] * MP.k; DAYS = +$('dur').value;
   rngS = 12345; const P = [];
   for (let p = 0; p < NP; p++) { const path = [[x0, y0]]; let x = x0, y = y0, ux = 0, uy = 0;
     for (let d = 0; d < DAYS; d++) { const s = sample(x, y); if (!s) break;
@@ -280,7 +281,7 @@ function stats(day) {
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(base, 0, 0, S, S);
   if (!sim) return;
-  const day = Math.min(DAYS, Math.floor((performance.now() - sim.t0) / 60)), col = css('--cloud');
+  const day = Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS))), col = css('--cloud');
   ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.18;
   for (const p of sim.P) { ctx.beginPath(); for (let d = 0; d <= Math.min(day, p.length - 1); d++) { const [px, py] = toPx(...p[d]); d ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
   ctx.globalAlpha = 1; ctx.fillStyle = col;
@@ -305,7 +306,7 @@ const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() =>
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
-const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun;
+const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
 cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
 cv.addEventListener('mousemove', e => {
