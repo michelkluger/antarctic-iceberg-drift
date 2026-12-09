@@ -256,8 +256,8 @@ function sample(x, y) {
 }
 let rngS = 1; const rnd = () => (rngS = (rngS * 16807) % 2147483647) / 2147483647;
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
-let DAYS = 60; const NP = 200;
-const PLASMA = ["#0d0887","#4c02a1","#7e03a8","#a92395","#cc4778","#e56b5d","#f89441","#fdc328","#f0f921"];   // time: dark blue = early, yellow = late let sim = null, anim = 0;
+let DAYS = 60; const NP = 200;   // PLASMA: time colours, dark blue = early, yellow = late
+const PLASMA = ["#0d0887","#4c02a1","#7e03a8","#a92395","#cc4778","#e56b5d","#f89441","#fdc328","#f0f921"]; let sim = null, anim = 0;   
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 $('mon').innerHTML = MONTHS.map((m, i) => '<option value="' + i + '"' + (i === new Date().getMonth() ? ' selected' : '') + '>' + m + '</option>').join('');
 function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step);
