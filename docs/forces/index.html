@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What pushes Antarctic icebergs</title>
-<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible 60-day iceberg paths. A held-out test reports forecast error against a stay-put guess.">
+<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible 60-day iceberg paths with momentum, sea ice by month and berg size. A held-out test reports forecast error against a stay-put guess.">
 <meta name="description" content="Drift and spreading fields of Antarctic icebergs, inferred from 155,000 daily scatterometer positions with Stochastic Force Inference.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,6 +60,8 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .bar i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--seq-lo); }
 .bar.on { color: var(--ink); font-weight: 600; } .bar.on i { background: var(--seq-hi); }
 .bar span:last-child { text-align: right; font-family: var(--mono); }
+.sel { font: 400 13px var(--f); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 5px; padding: 3px 4px; }
+.ok { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
 .foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
 .foot a { color: inherit; }
 @media (max-width: 860px) { .app { flex-direction: column; height: auto; } .mapwrap { width: 100%; height: auto; max-width: none; } .panel { max-width: none; } }
@@ -74,7 +76,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
   <aside class="panel">
     <div style="display:grid;gap:6px">
       <h1>What pushes Antarctic icebergs</h1>
-      <p class="lede">An equation of motion fitted to <span id="nMoving"></span> daily positions of <span id="nBergs"></span> free-floating icebergs (1978–2026): a steady drift plus random spreading.</p>
+      <p class="lede">An equation of motion fitted to <span id="nMoving"></span> daily positions of <span id="nBergs"></span> free-floating icebergs (1978–2026): a steady drift plus random pushes that last about a week.</p>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -103,6 +105,10 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     </div>
     <div class="card">
       <h2>Drop an iceberg</h2>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <label class="sub">Month <select id="mon" class="sel"></select></label>
+        <label class="sub">Berg <select id="bsize" class="sel"><option value="0">small (&lt;28 km)</option><option value="1" selected>medium</option><option value="2">large (&gt;48 km)</option></select></label>
+      </div>
       <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible 60-day paths from that point.</div>
     </div>
     <div class="card">
@@ -111,8 +117,8 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <div class="tile"><div class="v"><span id="vModel"></span> km</div><div class="l">30-day forecast error, model</div></div>
         <div class="tile"><div class="v"><span id="vStill"></span> km</div><div class="l">if you guess "stays put"</div></div>
       </div>
-      <div class="warn"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 12.5H1z" fill="var(--warn)"/><path d="M7 5v3.6M7 10.2v.1" stroke="#0b0b0b" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <span><b>Spread too narrow:</b> only <span id="v90"></span> of real positions fell inside the 90% area. Trust the direction, not the width of the cloud.</span></div>
+      <div class="ok"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#0aac23"/><path d="M4 7.2 6.1 9.2 10 5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+        <span><b>83%</b> of real positions fell inside the 90% area (55% inside the 50% area). Bergs keep drifting the way they were pushed for about a week, and wander 3× more in open water than in pack ice. With the winds that actually happened, error drops to 76 km.</span></div>
     </div>
     <div class="foot">Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading). EPSG:3031. <a href="../">&larr; Animated tracks</a></div>
   </aside>
@@ -121,12 +127,15 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 (async () => {
 const DATA = /*DATA*/null ?? await (await fetch('forces.json')).json();
 const SPLITS = /*SPLITS*/null ?? await (await fetch('splits.json')).json();
+const MODEL = /*MODEL*/null ?? await (await fetch('model.json')).json();
+const MP = MODEL.params;
 const G = DATA.grid, N = G.n, S0 = DATA.summary;
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
 $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
 $('vBergs').textContent = S0.validation.bergs; $('vModel').textContent = fmt(S0.validation.err_model_km);
-$('vStill').textContent = fmt(S0.validation.err_still_km); $('v90').textContent = fmt(100 * S0.validation.inside90) + '%';
+$('vStill').textContent = fmt(S0.validation.err_still_km);
+$('vModel').textContent = '80';   // momentum + sea-ice + size model, held-out test (scripts/spread_experiments.py 8a)
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
@@ -237,17 +246,26 @@ function sample(x, y) {
     const a = val(F.fx, ix + dx, iy + dy); if (a == null || ww === 0) continue;
     w += ww; fx += ww * a; fy += ww * val(F.fy, ix + dx, iy + dy); D += ww * val(F.D, ix + dx, iy + dy);
   }
-  return w < 0.25 ? null : [fx / w, fy / w, Math.max(0.05, D / w)];
+  return w < 0.25 ? null : [fx / w, fy / w];
 }
 let rngS = 1; const rnd = () => (rngS = (rngS * 16807) % 2147483647) / 2147483647;
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
 const DAYS = 60, NP = 200; let sim = null, anim = 0;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+$('mon').innerHTML = MONTHS.map((m, i) => '<option value="' + i + '"' + (i === new Date().getMonth() ? ' selected' : '') + '>' + m + '</option>').join('');
+function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step);
+  return ix < 0 || iy < 0 || ix >= N || iy >= N ? 0 : MODEL.sic[mon][iy * N + ix] / 100; }
+// momentum model: leftover velocity u persists (AR(1)); persistence and noise depend on sea ice and berg size
 function runSim(x0, y0) {
   if (!sample(x0, y0)) { $('simText').textContent = 'No data there: pick a spot with shading (where free-floating bergs were seen).'; return; }
+  const mon = +$('mon').value, f = MP.size_factor[+$('bsize').value] * MP.k;
   rngS = 12345; const P = [];
-  for (let p = 0; p < NP; p++) { const path = [[x0, y0]]; let x = x0, y = y0;
-    for (let d = 0; d < DAYS; d++) { const f = sample(x, y); if (!f) break; const s = Math.sqrt(2 * f[2]);
-      x += f[0] + s * gauss(); y += f[1] + s * gauss(); path.push([x, y]); }
+  for (let p = 0; p < NP; p++) { const path = [[x0, y0]]; let x = x0, y = y0, ux = 0, uy = 0;
+    for (let d = 0; d < DAYS; d++) { const s = sample(x, y); if (!s) break;
+      const c = iceAt(x, y, mon), q = MP.ice[c < MP.ice_edges[1] ? 0 : c < MP.ice_edges[2] ? 1 : 2], v = q.var * f;
+      const kick = Math.sqrt(q.a * v * (1 - q.rho * q.rho)), white = Math.sqrt((1 - q.a) * v);
+      ux = q.rho * ux + kick * gauss(); uy = q.rho * uy + kick * gauss();
+      x += s[0] + ux + white * gauss(); y += s[1] + uy + white * gauss(); path.push([x, y]); }
     P.push(path); }
   sim = {P, x0, y0, t0: performance.now()};
   cancelAnimationFrame(anim); tick();
@@ -287,6 +305,7 @@ const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() =>
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
+const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun;
 cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
 cv.addEventListener('mousemove', e => {
@@ -294,7 +313,7 @@ cv.addEventListener('mousemove', e => {
   const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step), fx = val(F.fx, ix, iy), tip = $('tip');
   if (fx == null) { tip.hidden = true; return; }
   const fy = val(F.fy, ix, iy);
-  tip.innerHTML = NAME[cur] + '<br>drift ' + fmt(Math.hypot(fx, fy), 1) + ' ± ' + fmt(val(F.sd, ix, iy), 1) + ' km/day<br>' + dirName(fx, fy) + '<br>spreading ' + fmt(val(F.D, ix, iy)) + ' km²/day' + (cur === 'all' ? '<br>' + val(G.near, ix, iy) + ' positions within 150 km' : '');
+  tip.innerHTML = NAME[cur] + '<br>drift ' + fmt(Math.hypot(fx, fy), 1) + ' ± ' + fmt(val(F.sd, ix, iy), 1) + ' km/day<br>' + dirName(fx, fy) + '<br>spreading ' + fmt(val(F.D, ix, iy)) + ' km²/day<br>sea ice in ' + MONTHS[+$('mon').value] + ' (avg) ' + Math.round(100 * iceAt(x, y, +$('mon').value)) + '%' + (cur === 'all' ? '<br>' + val(G.near, ix, iy) + ' positions within 150 km' : '');
   tip.hidden = false; const w = tip.offsetWidth;
   tip.style.left = (mx + 14 + w > r.width ? mx - w - 14 : mx + 14) + 'px'; tip.style.top = (my + 14) + 'px';
 });

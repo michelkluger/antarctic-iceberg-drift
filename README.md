@@ -20,8 +20,18 @@ What pushes the bergs, inferred from the same tracks with [Stochastic Force Infe
 - **Drift** `F(x)`: arrows and speed shading. Faint arrows have speed under 2× their standard error.
 - **Spreading** `D(x)`: how fast bergs wander randomly around that drift.
 - **By season / by period:** the same model fitted separately to each season and to four periods with about equal data (1978–2002, 2003–2009, 2011–2017, 2018–2026). Play morphs between them. Winter drift (median 5.1 km/day) is about 1.5× summer (3.4). The periods mix satellites; 2011–2017 vs 2018–2026 (both ASCAT) is the fair pair.
-- **Drop an iceberg:** click the sea to simulate 200 paths for 60 days.
-- **Validation:** fit without every 5th berg, then 30-day forecasts for those 53 bergs. Median error is 80 km, against 105 km for "it stays put". The spread is too narrow: 37% of real positions fall inside the 90% area, so read the cloud as a minimum.
+- **Drop an iceberg:** click the sea to simulate 200 paths for 60 days. Pick the month and berg size. The simulation has momentum: the leftover push persists from day to day (AR(1), about a week of memory), with persistence and strength set by sea ice for that month (NSIDC CDR monthly climatology) and berg size.
+- **Validation:** fit without every 5th berg, then 30-day forecasts for those 53 bergs (420 forecasts). Median error 80 km, against 105 km for "it stays put"; 83% of real positions fall inside the 90% area (55% inside the 50% area). With winds that actually happened (NCEP/NCAR reanalysis) the error drops to 76 km; that is a hindcast, not a forecast.
+
+| Model (held-out test) | 30-day error | inside 90% area |
+|---|---|---|
+| Drift + independent daily noise | 80 km | 39% |
+| + momentum | 79 km | 83% |
+| + momentum, sea ice, size (map model) | 80 km | 83% |
+| + seasonal drift fields | 78 km | 73% |
+| + known winds, actual sea ice (hindcast) | 76 km | 81% |
+
+SFI's `classify_dynamics` agrees the tracks are underdamped (velocity memory ~3 days). Bergs wander about 3× more in open water than in pack ice; they move at only ~0.2% of the wind speed, turned 38° to the left. Experiments: `scripts/spread_experiments.py`; covariates: `scripts/fetch_covariates.py`.
 
 ```bash
 # needs SFI, pyproj, scipy, shapely, pandas, pyarrow, psutil; ~6 GB RAM peak
@@ -32,7 +42,9 @@ for s in DJF MAM JJA SON 1978-2002 2003-2009 2011-2017 2018-2026; do
 done
 python scripts/export_forces.py out/forces out/coast.geojson out/forces/forces.json
 (cd scripts && python export_splits.py ../out/forces ../out/forces/splits.json)
-cp out/forces/forces.json out/forces/splits.json docs/forces/
+python scripts/fetch_covariates.py raw                                        # sea ice + wind
+(cd scripts && python spread_experiments.py ../out/forces ../raw 8a && python export_mapmodel.py ../out/forces ../raw ../out/forces/model.json)
+cp out/forces/forces.json out/forces/splits.json out/forces/model.json docs/forces/
 ```
 
 Timings are on a 16 GB laptop with local SFI performance patches; stock SFI 2.1.0 ran out of memory on the full fit.
