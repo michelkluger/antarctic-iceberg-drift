@@ -13,17 +13,17 @@
 :root {
   --bg: #e8edf1; --panel: #f6f8fa; --ink: #13202c; --ink-2: #465564; --ink-3: #6f7d8c; --rule: #c7d1da;
   --ocean: #d9e2ea; --land: #ffffff; --shelf: #eef3f7; --coast: #8293a4; --halo: rgba(232,237,241,.86);
-  --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --cloud: #d03b3b; --warn: #fbb315;
+  --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --cloud: #d03b3b; --warn: #fbb315; --t0: #f7b9ae; --t1: #9e1c16;
   --f: "Archivo", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
-  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; color-scheme: dark; } }
+  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
-  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; color-scheme: dark; }
+  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -61,6 +61,10 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .bar.on { color: var(--ink); font-weight: 600; } .bar.on i { background: var(--seq-hi); }
 .bar span:last-child { text-align: right; font-family: var(--mono); }
 .sel { font: 400 13px var(--f); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 5px; padding: 3px 4px; }
+.scrub { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+.scrub input { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--t0), var(--t1)); margin: 0; cursor: pointer; }
+.scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
+.scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .ok { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
 .foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
 .foot a { color: inherit; }
@@ -110,6 +114,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <label class="sub">Berg <select id="bsize" class="sel"><option value="0">small (&lt;28 km)</option><option value="1" selected>medium</option><option value="2">large (&gt;48 km)</option></select></label>
         <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option>365</option></select></label>
       </div>
+      <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
       <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point. Forecasts were tested at 30 days.</div>
     </div>
     <div class="card">
@@ -268,7 +273,10 @@ function runSim(x0, y0) {
       ux = q.rho * ux + kick * gauss(); uy = q.rho * uy + kick * gauss();
       x += s[0] + ux + white * gauss(); y += s[1] + uy + white * gauss(); path.push([x, y]); }
     P.push(path); }
-  sim = {P, x0, y0, t0: performance.now()};
+  const C = [];
+  for (let d = 0; d <= DAYS; d++) { const a = P.filter(p => p.length > d); C.push(a.length >= 10 ? [a.reduce((s, p) => s + p[d][0], 0) / a.length, a.reduce((s, p) => s + p[d][1], 0) / a.length] : null); }
+  sim = {P, C, x0, y0, t0: performance.now(), fixed: null};
+  $('scrubRow').hidden = false; $('scrub').max = DAYS;
   cancelAnimationFrame(anim); tick();
 }
 function stats(day) {
@@ -281,18 +289,41 @@ function stats(day) {
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(base, 0, 0, S, S);
   if (!sim) return;
-  const day = Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS))), col = css('--cloud');
-  ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.18;
-  for (const p of sim.P) { ctx.beginPath(); for (let d = 0; d <= Math.min(day, p.length - 1); d++) { const [px, py] = toPx(...p[d]); d ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
-  ctx.globalAlpha = 1; ctx.fillStyle = col;
-  for (const p of sim.P) { const q = p[Math.min(day, p.length - 1)]; const [px, py] = toPx(...q); ctx.beginPath(); ctx.arc(px, py, 1.8, 0, 7); ctx.fill(); }
+  const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS)));
+  $('scrub').value = day; $('scrubLbl').textContent = 'day ' + day + ' / ' + DAYS;
+  const a = hex(css('--t0')), b = hex(css('--t1')), colAt = t => 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')';
+  const NB = Math.min(12, DAYS); ctx.lineWidth = 0.9; ctx.globalAlpha = 0.4; ctx.lineJoin = 'round';
+  for (let bk = 0; bk < NB; bk++) {               // paths coloured by time: light = early, dark = late
+    const s0 = Math.floor(bk * DAYS / NB), s1 = Math.floor((bk + 1) * DAYS / NB); if (s0 >= day) break;
+    ctx.strokeStyle = colAt((bk + 0.5) / NB); ctx.beginPath();
+    for (const p of sim.P) { const e = Math.min(s1, day, p.length - 1); if (e <= s0) continue;
+      let [px, py] = toPx(...p[s0]); ctx.moveTo(px, py); for (let d = s0 + 1; d <= e; d++) { [px, py] = toPx(...p[d]); ctx.lineTo(px, py); } }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = css('--ink-3'); ctx.lineWidth = 1;    // paths that left the data area: hollow ring where they stopped
+  for (const p of sim.P) if (p.length - 1 < day) { const [px, py] = toPx(...p[p.length - 1]); ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = colAt(day / DAYS);
+  for (const p of sim.P) if (p.length > day) { const [px, py] = toPx(...p[day]); ctx.beginPath(); ctx.arc(px, py, 2, 0, 7); ctx.fill(); }
+  // centre track with day labels
+  const pts = sim.C.slice(0, day + 1).map((c, d) => c && [...toPx(...c), d]).filter(Boolean);
+  if (pts.length > 1) {
+    ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4.5; ctx.stroke(); ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '500 11px ' + css('--mono'); ctx.textBaseline = 'middle';
+    const used = [toPx(sim.x0, sim.y0)];           // skip a label that would sit on another one
+    for (let k = 4; k >= 1; k--) { const td = Math.round(DAYS * k / 4), q = pts.find(p => p[2] === td); if (!q) continue;
+      ctx.fillStyle = css('--ink'); ctx.beginPath(); ctx.arc(q[0], q[1], 3.5, 0, 7); ctx.fill();
+      if (used.some(([ux, uy]) => Math.hypot(ux - q[0], uy - q[1]) < 34)) continue; used.push([q[0], q[1]]);
+      const t = td + ' d'; ctx.lineWidth = 3; ctx.strokeStyle = css('--bg'); ctx.strokeText(t, q[0] + 7, q[1] - 7); ctx.fillText(t, q[0] + 7, q[1] - 7); }
+  }
   const [sx, sy] = toPx(sim.x0, sim.y0); ctx.lineWidth = 2; ctx.strokeStyle = css('--ink'); ctx.fillStyle = css('--bg');
   ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke();
   const st = stats(day);
-  if (st) $('simText').innerHTML = '<span class="mono">Day ' + day + '</span> · typical berg moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of the centre' + (st.n < NP ? ' · ' + (NP - st.n) + ' left the data area' : '') + '.';
+  if (st) $('simText').innerHTML = 'Cloud centre (black line) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.';
   return day;
 }
-function tick() { const d = draw(); if (d < DAYS) anim = requestAnimationFrame(tick); }
+function tick() { const d = draw(); if (d < DAYS && sim.fixed == null) anim = requestAnimationFrame(tick); }
 
 function resize() {
   const r = cv.getBoundingClientRect(); S = Math.round(r.width); DPR = window.devicePixelRatio || 1;
@@ -302,11 +333,13 @@ const qs = new URLSearchParams(location.search); if (qs.get('theme')) document.d
 if (qs.get('view')) setTimeout(() => { document.querySelector('[data-view="' + qs.get('view') + '"]').click(); if (qs.get('k')) show(qs.get('k')); }, 30);
 if (qs.get('layer') === 'spread') { layer = 'spread'; $('bSpeed').setAttribute('aria-pressed', false); $('bSpread').setAttribute('aria-pressed', true); }
 new ResizeObserver(resize).observe(cv);
+if (qs.get('dur')) $('dur').value = qs.get('dur');
 const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
 const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
+$('scrub').oninput = () => { if (!sim) return; cancelAnimationFrame(anim); sim.fixed = +$('scrub').value; draw(); };
 cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
 cv.addEventListener('mousemove', e => {
