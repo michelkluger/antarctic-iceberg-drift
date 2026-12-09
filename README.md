@@ -12,6 +12,31 @@ The record covers **400 named icebergs** and **334,328 position fixes**.
 - Past tracks stay on the map as faint traces.
 - The five families from the original brief (A68, A23, B15, A76, D28) can be highlighted, and their labels show distance travelled.
 
+## Force map
+
+**Live page:** https://michelkluger.github.io/antarctic-iceberg-drift/forces/
+
+What pushes the bergs, inferred from the same tracks with [Stochastic Force Inference](https://github.com/ronceray/StochasticForceInference) (SFI). The model is `dx = F(x) dt + sqrt(2 D(x)) dW` in EPSG:3031 km and days, fitted to 154,645 daily scatterometer fixes of free-floating bergs (grounded bergs, 51% of fixes, left out).
+- **Drift** `F(x)`: arrows and speed shading. Faint arrows have speed under 2× their standard error.
+- **Spreading** `D(x)`: how fast bergs wander randomly around that drift.
+- **By season / by period:** the same model fitted separately to each season and to four periods with about equal data (1978–2002, 2003–2009, 2011–2017, 2018–2026). Play morphs between them. Winter drift (median 5.1 km/day) is about 1.5× summer (3.4). The periods mix satellites; 2011–2017 vs 2018–2026 (both ASCAT) is the fair pair.
+- **Drop an iceberg:** click the sea to simulate 200 paths for 60 days.
+- **Validation:** fit without every 5th berg, then 30-day forecasts for those 53 bergs. Median error is 80 km, against 105 km for "it stays put". The spread is too narrow: 37% of real positions fall inside the 90% area, so read the cloud as a minimum.
+
+```bash
+# needs SFI, pyproj, scipy, shapely, pandas, pyarrow, psutil; ~6 GB RAM peak
+python scripts/fit_forces.py data/iceberg_tracks.csv out/forces            # all years (~2 min)
+python scripts/fit_forces.py data/iceberg_tracks.csv out/forces holdout    # validation fit
+for s in DJF MAM JJA SON 1978-2002 2003-2009 2011-2017 2018-2026; do
+  python scripts/fit_forces.py data/iceberg_tracks.csv out/forces subset=$s
+done
+python scripts/export_forces.py out/forces out/coast.geojson out/forces/forces.json
+(cd scripts && python export_splits.py ../out/forces ../out/forces/splits.json)
+cp out/forces/forces.json out/forces/splits.json docs/forces/
+```
+
+Timings are on a 16 GB laptop with local SFI performance patches; stock SFI 2.1.0 ran out of memory on the full fit.
+
 ## How it works
 
 1. `scripts/download.sh` fetches the BYU consolidated iceberg database, every USNIC weekly iceberg CSV since Nov 2014 (`scripts/fetch_usnic.py`), and Natural Earth land and ice shelves.
