@@ -26,6 +26,10 @@
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
 .keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.swatches { display: flex; gap: 5px; }
+.swatches button { width: 30px; height: 14px; padding: 0; border: 1px solid var(--line, rgba(127,127,127,.4)); border-radius: 4px; cursor: pointer; }
+.swatches button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.swatches button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--f); }
@@ -103,7 +107,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     </div>
     <div class="key">
       <div class="keyhead"><span id="keyTitle">Drift speed, km per day</span>
-        <label class="sub">Colours <select id="pal" class="sel" aria-label="Colour map"><option value="speed">cmocean speed</option><option value="matter">cmocean matter</option><option value="viridis">viridis</option><option value="amp">cmocean amp</option><option value="cividis">cividis</option></select></label></div>
+        <div id="pal" class="swatches" role="group" aria-label="Colour map"></div></div>
       <div class="ramp"></div>
       <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
       <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction, one arrow per 240 km; full length = <span id="aref"></span> km/day or more</span></div>
@@ -226,7 +230,8 @@ function drawBase() {
     b.strokeStyle = halo; b.lineWidth = 3.4; b.stroke(); b.strokeStyle = ink; b.lineWidth = 1.5; b.stroke();
   }
   b.globalAlpha = 1;
-  $('keyTitle').textContent = L.title; $('pal').value = CHOICE[layer];
+  $('keyTitle').textContent = L.title;
+  for (const sw of $('pal').children) sw.setAttribute('aria-pressed', sw.dataset.p === CHOICE[layer]);
   document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + rampStops().join(',') + ')';
   $('aref').textContent = fmt(pct(speed, 0.9), 0);
   $('k0').textContent = '0'; $('k1').textContent = fmt(L.max / 2, L.max < 10 ? 1 : 0); $('k2').textContent = fmt(L.max, L.max < 10 ? 1 : 0) + '+';
@@ -356,7 +361,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ov
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
 const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
-$('pal').onchange = () => { CHOICE[layer] = $('pal').value; drawBase(); draw(); };
+const PNAME = {speed: 'cmocean speed', matter: 'cmocean matter', viridis: 'viridis', amp: 'cmocean amp', cividis: 'cividis'};
+for (const p in PALS) { const sw = document.createElement('button'); sw.dataset.p = p; sw.title = PNAME[p]; sw.setAttribute('aria-label', PNAME[p]);
+  sw.style.background = 'linear-gradient(90deg,' + PALS[p].join(',') + ')'; $('pal').appendChild(sw); }
+$('pal').onclick = e => { const sw = e.target.closest('button'); if (!sw) return; CHOICE[layer] = sw.dataset.p; drawBase(); draw(); };
 $('scrub').oninput = () => { if (!sim) return; cancelAnimationFrame(anim); sim.fixed = +$('scrub').value; draw(); };
 cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
