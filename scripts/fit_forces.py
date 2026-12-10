@@ -176,7 +176,7 @@ if __name__ == "__main__":
     print("Lambda (km2):", np.round(np.asarray(rd.get("Lambda")), 2).tolist())
     print("predicted force MSE:", rd.get("force_predicted_MSE"))
     os.makedirs(out, exist_ok=True)
-    np.savez(os.path.join(out, f"fit_{subset}.npz" if subset else "fit_holdout.npz" if holdout else "fit.npz"), CF=CF, CD=CD,
+    np.savez(os.path.join(out, f"fit_{'holdout_' if holdout else ''}{subset}.npz" if subset else "fit_holdout.npz" if holdout else "fit.npz"), CF=CF, CD=CD,
              cF=np.asarray(inf.force_coefficients), covF=np.asarray(inf.force_coefficients_covariance),
              cD=np.asarray(inf.diffusion_coefficients), sF=0.8 * H_F, sD=0.8 * H_D)
     if subset:
