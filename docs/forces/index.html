@@ -107,6 +107,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     <div class="seg" role="group" aria-label="Background layer">
       <button id="bSpeed" aria-pressed="true">Drift speed</button>
       <button id="bSpread" aria-pressed="false">Spreading</button>
+      <button id="bRaw" aria-pressed="false" title="Every daily position the fit used (153,244 fixes of free-floating bergs)" style="margin-left:auto">Raw tracks</button>
     </div>
     <div class="key">
       <div class="keyhead"><span id="keyTitle">Drift speed, km per day</span>
@@ -146,6 +147,7 @@ const DATA = /*DATA*/null ?? await (await fetch('forces.json')).json();
 const SPLITS = /*SPLITS*/null ?? await (await fetch('splits.json')).json();
 const MODEL = /*MODEL*/null ?? await (await fetch('model.json')).json();
 const MP = MODEL.params;
+let RAW = null, showRaw = false;                 // raw tracks: loaded on first use
 const G = DATA.grid, N = G.n, S0 = DATA.summary;
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
@@ -229,7 +231,13 @@ function drawBase() {
   sc.putImageData(img, 0, 0);
   const [gx0, gy0] = toPx(G.x0 - G.step / 2, G.x0 + (N - 0.5) * G.step);
   b.imageSmoothingEnabled = true; b.drawImage(sm, gx0, gy0, N * cell, N * cell);
+  if (showRaw && RAW) { b.globalAlpha = 0.6; b.fillStyle = css('--ocean'); b.fillRect(0, 0, S, S); b.globalAlpha = 1; }   // veil the shading so the data reads
   b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(overlay, 0, 0); b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (showRaw && RAW) {                              // the fit's data: every daily position, one line per piece of track
+    b.globalAlpha = 0.5; b.strokeStyle = css('--ink'); b.lineWidth = 0.6; b.lineJoin = 'round'; b.beginPath();
+    for (const t of RAW) for (let k = 0; k < t.length; k += 2) { const [px, py] = toPx(t[k], t[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); }
+    b.stroke(); b.globalAlpha = 1;
+  }
   const sp = 3, maxLen = sp * cell * 0.9, vmax = pct(speed, 0.9), ink = css('--ink'), halo = css('--ocean');
   b.lineCap = 'round'; b.lineJoin = 'round';
   for (let iy = 0; iy < N; iy += sp) for (let ix = 0; ix < N; ix += sp) {
@@ -372,6 +380,12 @@ new ResizeObserver(resize).observe(cv);
 if (qs.get('dur')) $('dur').value = qs.get('dur');
 const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
+$('bRaw').onclick = async () => {
+  showRaw = !showRaw; $('bRaw').setAttribute('aria-pressed', showRaw);
+  if (showRaw && !RAW) { $('bRaw').textContent = 'Loading…'; RAW = (await (await fetch('tracks.json')).json()).tracks; $('bRaw').textContent = 'Raw tracks'; }
+  drawBase(); draw();
+};
+if (qs.get('raw') === '1') $('bRaw').click();
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
 const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
