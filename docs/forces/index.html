@@ -13,17 +13,17 @@
 :root {
   --bg: #e8edf1; --panel: #f6f8fa; --ink: #13202c; --ink-2: #465564; --ink-3: #6f7d8c; --rule: #c7d1da;
   --ocean: #d9e2ea; --land: #ffffff; --shelf: #eef3f7; --coast: #8293a4; --halo: rgba(232,237,241,.86);
-  --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --cloud: #d03b3b; --warn: #fbb315; --t0: #f7b9ae; --t1: #9e1c16;
+  --seq-lo: #9fc45d; --seq-hi: #2a5a2b; --cloud: #d03b3b; --warn: #fbb315; --t0: #f7b9ae; --t1: #9e1c16;
   --f: "Archivo", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
-  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; } }
+  --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0a1118; --panel: #0f1922; --ink: #e4ebf1; --ink-2: #a5b3c0; --ink-3: #74828f; --rule: #223140;
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
-  --seq-lo: #1757ac; --seq-hi: #cce3fd; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
+  --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -104,7 +104,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div id="keyTitle">Drift speed, km per day</div>
       <div class="ramp"></div>
       <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
-      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Drift direction, one arrow per 240 km; length = speed</div>
+      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction, one arrow per 240 km; full length = <span id="aref"></span> km/day or more</span></div>
       <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Faint: speed under 2× its error</div>
     </div>
     <div class="card">
@@ -164,6 +164,10 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const toPx = (x, y) => [(x - cx + half) / (2 * half) * S, (cy + half - y) / (2 * half) * S];
 const toKm = (px, py) => [px / S * 2 * half + cx - half, cy + half - py / S * 2 * half];
 function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+const RAMPS = {"speed":["#fffdcd","#eedf98","#d8c55f","#b8b22f","#8ea20b","#5f920c","#32801f","#0f6b2b","#10542c","#193b23","#172313"],"spread":["#feedb0","#faca90","#f5a773","#ee855e","#e26253","#ce4356","#b32e5f","#932063","#721a60","#4f1652","#2f0f3e"]};   // cmocean speed (drift) and matter (spreading): perceptually even, colour-blind safe
+const darkBg = () => hex(css('--ocean')).reduce((a, b) => a + b, 0) < 384;   // dark theme: brighter = more, so fast flow stays visible
+const rampStops = () => darkBg() ? [...RAMPS[layer]].reverse() : RAMPS[layer];
+function rampRGB(t) { const s = rampStops(); t = Math.max(0, Math.min(1, t)) * (s.length - 1); const i = Math.min(s.length - 2, Math.floor(t)), f = t - i, a = hex(s[i]), b = hex(s[i + 1]); return a.map((v, k) => Math.round(v + (b[k] - v) * f)); }
 function ramp(t) { const a = hex(css('--seq-lo')), b = hex(css('--seq-hi')); t = Math.max(0, Math.min(1, t));
   return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')'; }
 
@@ -181,6 +185,10 @@ function drawStatic() {
   b.strokeStyle = css('--ink'); b.globalAlpha = 0.07; b.lineWidth = 0.7; b.beginPath();
   for (const t of DATA.tracks) { for (let k = 0; k < t.length; k += 2) { const [px, py] = toPx(t[k], t[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); } }
   b.stroke(); b.globalAlpha = 1;
+  b.save(); b.setLineDash([3, 4]); b.strokeStyle = css('--coast'); b.globalAlpha = 0.55; b.lineWidth = 0.7;
+  b.font = '500 10.5px ' + css('--mono'); b.fillStyle = css('--coast'); b.textAlign = 'center';
+  for (const [lat, r] of [[60,3333],[70,2194]]) { const [ox, oy] = toPx(0, 0), rp = r / (2 * half) * S; b.beginPath(); b.arc(ox, oy, rp, 0, 7); b.stroke(); b.fillText(lat + '°S', ox, oy + rp - 4); }
+  b.restore();
   for (const p of DATA.coast) { b.beginPath(); for (let k = 0; k < p.r.length; k += 2) { const [px, py] = toPx(p.r[k], p.r[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); }
     b.closePath(); b.fillStyle = p.k === 'land' ? css('--land') : css('--shelf'); b.fill();
     b.beginPath(); for (let k = 2; k < p.r.length; k += 2) { const seam = Math.abs(p.r[k]) < 3 && Math.abs(p.r[k - 2]) < 3;
@@ -196,7 +204,7 @@ function drawBase() {
   const sm = document.createElement('canvas'); sm.width = sm.height = N; const sc = sm.getContext('2d'), img = sc.createImageData(N, N);
   const lo = hex(css('--seq-lo')), hi = hex(css('--seq-hi'));
   arr.forEach((v, i) => { if (v == null) return; const t = Math.max(0, Math.min(1, v / L.max)), row = N - 1 - Math.floor(i / N), o = 4 * (row * N + i % N);
-    for (let k = 0; k < 3; k++) img.data[o + k] = Math.round(lo[k] + (hi[k] - lo[k]) * t); img.data[o + 3] = 255; });
+    const c = rampRGB(t); img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; });
   sc.putImageData(img, 0, 0);
   const [gx0, gy0] = toPx(G.x0 - G.step / 2, G.x0 + (N - 0.5) * G.step);
   b.imageSmoothingEnabled = true; b.drawImage(sm, gx0, gy0, N * cell, N * cell);
@@ -216,6 +224,8 @@ function drawBase() {
   }
   b.globalAlpha = 1;
   $('keyTitle').textContent = L.title;
+  document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + rampStops().join(',') + ')';
+  $('aref').textContent = fmt(pct(speed, 0.9), 0);
   $('k0').textContent = '0'; $('k1').textContent = fmt(L.max / 2, L.max < 10 ? 1 : 0); $('k2').textContent = fmt(L.max, L.max < 10 ? 1 : 0) + '+';
 }
 function mix(a, b, t) { const o = {}; for (const k of ['fx', 'fy', 'sd', 'D']) o[k] = a[k].map((v, i) => v == null || b[k][i] == null ? (t < 0.5 ? v : b[k][i]) : v + (b[k][i] - v) * t); return o; }
@@ -288,7 +298,8 @@ function stats(day) {
   return {mx, my, r50: r[Math.floor(r.length / 2)], n: pts.length, dist: Math.hypot(mx - sim.x0, my - sim.y0)};
 }
 function draw() {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(base, 0, 0, S, S);
+  if (!base) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.filter = sim ? 'saturate(0.2)' : 'none'; ctx.drawImage(base, 0, 0, S, S); ctx.filter = 'none';
   if (!sim) return;
   const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS)));
   $('scrub').value = day; $('scrubLbl').textContent = 'day ' + day + ' / ' + DAYS;
