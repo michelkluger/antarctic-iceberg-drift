@@ -25,6 +25,9 @@
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
+.wfh { font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 6px 0 2px; }
+#wf { width: 100%; height: auto; display: block; }
+:root { --step: #2f7a3b; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --step: #8fcf72; } } :root[data-theme="dark"] { --step: #8fcf72; }
 .keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .swatches { display: flex; gap: 5px; }
 .swatches button { width: 30px; height: 14px; padding: 0; border: 1px solid var(--line, rgba(127,127,127,.4)); border-radius: 4px; cursor: pointer; }
@@ -129,8 +132,10 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <div class="tile"><div class="v"><span id="vModel"></span> km</div><div class="l">30-day forecast error, model</div></div>
         <div class="tile"><div class="v"><span id="vStill"></span> km</div><div class="l">if you guess "stays put"</div></div>
       </div>
+      <div class="wfh">Where the accuracy comes from</div>
+      <svg id="wf" viewBox="0 0 400 92" role="img" aria-label="30-day error from stays put to the model, step by step"></svg>
       <div class="ok"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#0aac23"/><path d="M4 7.2 6.1 9.2 10 5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-        <span><b>83%</b> of real positions fell inside the 90% area (55% inside the 50% area). Bergs keep drifting the way they were pushed for about a week, and wander 3× more in open water than in pack ice. With the winds that actually happened, error drops to 76 km.</span></div>
+        <span>Momentum makes the 90% area honest: <b>39% → 83%</b> of real positions inside. Modelling satellite position error saves 2.5 km more (2018–2026).</span></div>
     </div>
     <div class="foot">Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading). EPSG:3031. <a href="../">&larr; Animated tracks</a></div>
   </aside>
@@ -148,6 +153,15 @@ $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
 $('vBergs').textContent = S0.validation.bergs; $('vModel').textContent = fmt(S0.validation.err_model_km);
 $('vStill').textContent = fmt(S0.validation.err_still_km);
 $('vModel').textContent = '80';   // momentum + sea-ice + size model, held-out test (scripts/spread_experiments.py 8a)
+{ // waterfall: 30-day error on the 53 held-out bergs, one ingredient at a time (spread_experiments.py: 0, 1, 8a)
+  const still = 105.4, rows = [['Stays put', 0, still, 'tot'], ['+ drift field', still, 80.1, 'step'], ['+ momentum', 80.1, 79.4, 'step'], ['+ sea ice, size', 79.4, 79.6, 'step'], ['Model', 0, 79.6, 'tot']];
+  const X = v => 118 + v / 110 * 238; let s = '';
+  rows.forEach(([name, a, b, k], i) => { const y = 2 + i * 18, x0 = X(Math.min(a, b)), w = Math.max(1.5, Math.abs(X(b) - X(a)));
+    const d = b - a, lab = k === 'tot' ? fmt(b, 0) + ' km' : (d > 0 ? '+' : '−') + fmt(Math.abs(d), Math.abs(d) < 5 ? 1 : 0) + ' km';
+    s += '<text x="0" y="' + (y + 11) + '" font-size="11.5" fill="var(--ink-2)">' + name + '</text>';
+    s += '<rect x="' + x0 + '" y="' + y + '" width="' + w + '" height="13" rx="2" fill="' + (k === 'tot' ? 'var(--ink-3)' : 'var(--step)') + '"/>';
+    s += '<text x="' + (X(Math.max(a, b)) + 5) + '" y="' + (y + 11) + '" font-size="11" fill="var(--ink)" font-family="var(--mono)">' + lab + '</text>'; });
+  $('wf').innerHTML = s; }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
