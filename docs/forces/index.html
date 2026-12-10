@@ -25,6 +25,7 @@
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
+.keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--f); }
@@ -101,7 +102,8 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <button id="bSpread" aria-pressed="false">Spreading</button>
     </div>
     <div class="key">
-      <div id="keyTitle">Drift speed, km per day</div>
+      <div class="keyhead"><span id="keyTitle">Drift speed, km per day</span>
+        <label class="sub">Colours <select id="pal" class="sel" aria-label="Colour map"><option value="speed">cmocean speed</option><option value="matter">cmocean matter</option><option value="viridis">viridis</option><option value="amp">cmocean amp</option><option value="cividis">cividis</option></select></label></div>
       <div class="ramp"></div>
       <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
       <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction, one arrow per 240 km; full length = <span id="aref"></span> km/day or more</span></div>
@@ -164,9 +166,10 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const toPx = (x, y) => [(x - cx + half) / (2 * half) * S, (cy + half - y) / (2 * half) * S];
 const toKm = (px, py) => [px / S * 2 * half + cx - half, cy + half - py / S * 2 * half];
 function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-const RAMPS = {"speed":["#fffdcd","#eedf98","#d8c55f","#b8b22f","#8ea20b","#5f920c","#32801f","#0f6b2b","#10542c","#193b23","#172313"],"spread":["#feedb0","#faca90","#f5a773","#ee855e","#e26253","#ce4356","#b32e5f","#932063","#721a60","#4f1652","#2f0f3e"]};   // cmocean speed (drift) and matter (spreading): perceptually even, colour-blind safe
+const PALS = {"speed":["#fffdcd","#eedf98","#d8c55f","#b8b22f","#8ea20b","#5f920c","#32801f","#0f6b2b","#10542c","#193b23","#172313"],"matter":["#feedb0","#faca90","#f5a773","#ee855e","#e26253","#ce4356","#b32e5f","#932063","#721a60","#4f1652","#2f0f3e"],"viridis":["#fde725","#bddf26","#7ad151","#44bf70","#22a884","#21918c","#2a788e","#355f8d","#414487","#482475","#440154"],"amp":["#f1edec","#e5cfc9","#dcb1a3","#d3957f","#ca775b","#c0583b","#b33826","#9d1926","#7f0e29","#5c0e21","#3c0912"],"cividis":["#fee838","#e5cf52","#c8b866","#aea371","#948e77","#7d7c78","#666970","#4f576c","#35456c","#083370","#00224e"]};   // perceptually even, colour-blind safe colour maps (cmocean, viridis family)
+const CHOICE = {speed: 'speed', spread: 'matter'};                  // default colour map per layer; the picker changes it
 const darkBg = () => hex(css('--ocean')).reduce((a, b) => a + b, 0) < 384;   // dark theme: brighter = more, so fast flow stays visible
-const rampStops = () => darkBg() ? [...RAMPS[layer]].reverse() : RAMPS[layer];
+const rampStops = () => darkBg() ? [...PALS[CHOICE[layer]]].reverse() : PALS[CHOICE[layer]];
 function rampRGB(t) { const s = rampStops(); t = Math.max(0, Math.min(1, t)) * (s.length - 1); const i = Math.min(s.length - 2, Math.floor(t)), f = t - i, a = hex(s[i]), b = hex(s[i + 1]); return a.map((v, k) => Math.round(v + (b[k] - v) * f)); }
 function ramp(t) { const a = hex(css('--seq-lo')), b = hex(css('--seq-hi')); t = Math.max(0, Math.min(1, t));
   return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')'; }
@@ -223,7 +226,7 @@ function drawBase() {
     b.strokeStyle = halo; b.lineWidth = 3.4; b.stroke(); b.strokeStyle = ink; b.lineWidth = 1.5; b.stroke();
   }
   b.globalAlpha = 1;
-  $('keyTitle').textContent = L.title;
+  $('keyTitle').textContent = L.title; $('pal').value = CHOICE[layer];
   document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + rampStops().join(',') + ')';
   $('aref').textContent = fmt(pct(speed, 0.9), 0);
   $('k0').textContent = '0'; $('k1').textContent = fmt(L.max / 2, L.max < 10 ? 1 : 0); $('k2').textContent = fmt(L.max, L.max < 10 ? 1 : 0) + '+';
@@ -344,6 +347,7 @@ function resize() {
 }
 const qs = new URLSearchParams(location.search); if (qs.get('theme')) document.documentElement.dataset.theme = qs.get('theme');
 if (qs.get('view')) setTimeout(() => { document.querySelector('[data-view="' + qs.get('view') + '"]').click(); if (qs.get('k')) show(qs.get('k')); }, 30);
+if (PALS[qs.get('pal')]) CHOICE[qs.get('layer') === 'spread' ? 'spread' : 'speed'] = qs.get('pal');
 if (qs.get('layer') === 'spread') { layer = 'spread'; $('bSpeed').setAttribute('aria-pressed', false); $('bSpread').setAttribute('aria-pressed', true); }
 new ResizeObserver(resize).observe(cv);
 if (qs.get('dur')) $('dur').value = qs.get('dur');
@@ -352,6 +356,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ov
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
 const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
+$('pal').onchange = () => { CHOICE[layer] = $('pal').value; drawBase(); draw(); };
 $('scrub').oninput = () => { if (!sim) return; cancelAnimationFrame(anim); sim.fixed = +$('scrub').value; draw(); };
 cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
