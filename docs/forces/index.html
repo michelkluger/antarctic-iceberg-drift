@@ -147,7 +147,8 @@ const DATA = /*DATA*/null ?? await (await fetch('forces.json')).json();
 const SPLITS = /*SPLITS*/null ?? await (await fetch('splits.json')).json();
 const MODEL = /*MODEL*/null ?? await (await fetch('model.json')).json();
 const MP = MODEL.params;
-let RAW = null, showRaw = false;                 // raw tracks: loaded on first use
+let RAW = null, RAWY = null, showRaw = false;    // raw tracks and each piece's start year: loaded on first use
+const Y0 = 1978, Y1 = 2026, yearCol = y => { const t = (y - Y0) / (Y1 - Y0) * (PLASMA.length - 1), i = Math.max(0, Math.min(PLASMA.length - 1, Math.round(t))); return PLASMA[i]; };
 const G = DATA.grid, N = G.n, S0 = DATA.summary;
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
@@ -230,17 +231,19 @@ function drawBase() {
     const c = rampRGB(t); img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; });
   sc.putImageData(img, 0, 0);
   const [gx0, gy0] = toPx(G.x0 - G.step / 2, G.x0 + (N - 0.5) * G.step);
-  b.imageSmoothingEnabled = true; b.drawImage(sm, gx0, gy0, N * cell, N * cell);
-  if (showRaw && RAW) { b.globalAlpha = 0.6; b.fillStyle = css('--ocean'); b.fillRect(0, 0, S, S); b.globalAlpha = 1; }   // veil the shading so the data reads
+  const raw = showRaw && RAW;                      // raw view: the tracks alone, no fitted field
+  if (!raw) { b.imageSmoothingEnabled = true; b.drawImage(sm, gx0, gy0, N * cell, N * cell); }
   b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(overlay, 0, 0); b.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (showRaw && RAW) {                              // the fit's data: every daily position, one line per piece of track
-    b.globalAlpha = 0.5; b.strokeStyle = css('--ink'); b.lineWidth = 0.6; b.lineJoin = 'round'; b.beginPath();
-    for (const t of RAW) for (let k = 0; k < t.length; k += 2) { const [px, py] = toPx(t[k], t[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); }
-    b.stroke(); b.globalAlpha = 1;
+  if (raw) {                                       // the fit's data: every daily position, coloured by year, oldest first
+    b.lineWidth = 1; b.lineJoin = 'round'; b.lineCap = 'round'; b.globalAlpha = 0.85;
+    let col = null;
+    RAW.forEach((t, j) => { const c = yearCol(RAWY[j]); if (c !== col) { if (col) b.stroke(); b.strokeStyle = col = c; b.beginPath(); }
+      for (let k = 0; k < t.length; k += 2) { const [px, py] = toPx(t[k], t[k + 1]); k ? b.lineTo(px, py) : b.moveTo(px, py); } });
+    if (col) b.stroke(); b.globalAlpha = 1;
   }
   const sp = 3, maxLen = sp * cell * 0.9, vmax = pct(speed, 0.9), ink = css('--ink'), halo = css('--ocean');
   b.lineCap = 'round'; b.lineJoin = 'round';
-  for (let iy = 0; iy < N; iy += sp) for (let ix = 0; ix < N; ix += sp) {
+  if (!raw) for (let iy = 0; iy < N; iy += sp) for (let ix = 0; ix < N; ix += sp) {
     const fx = val(F.fx, ix, iy); if (fx == null) continue;
     const fy = val(F.fy, ix, iy), s = Math.hypot(fx, fy), sd = val(F.sd, ix, iy); if (!s) continue;
     const [px, py] = toPx(G.x0 + ix * G.step, G.x0 + iy * G.step);
@@ -252,6 +255,13 @@ function drawBase() {
     b.strokeStyle = halo; b.lineWidth = 3.4; b.stroke(); b.strokeStyle = ink; b.lineWidth = 1.5; b.stroke();
   }
   b.globalAlpha = 1;
+  $('pal').hidden = raw; for (const r of document.querySelectorAll('.key .row')) r.hidden = raw;
+  if (raw) {
+    $('keyTitle').textContent = 'Raw tracks: year of each position';
+    document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + PLASMA.join(',') + ')';
+    $('k0').textContent = Y0; $('k1').textContent = (Y0 + Y1) / 2; $('k2').textContent = Y1;
+    return;
+  }
   $('keyTitle').textContent = L.title;
   for (const sw of $('pal').children) sw.setAttribute('aria-pressed', sw.dataset.p === CHOICE[layer]);
   document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + rampStops().join(',') + ')';
@@ -382,11 +392,13 @@ const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() =>
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
 $('bRaw').onclick = async () => {
   showRaw = !showRaw; $('bRaw').setAttribute('aria-pressed', showRaw);
-  if (showRaw && !RAW) { $('bRaw').textContent = 'Loading…'; RAW = (await (await fetch('tracks.json')).json()).tracks; $('bRaw').textContent = 'Raw tracks'; }
+  $('bSpeed').setAttribute('aria-pressed', !showRaw && layer === 'speed'); $('bSpread').setAttribute('aria-pressed', !showRaw && layer === 'spread');
+  if (showRaw && !RAW) { $('bRaw').textContent = 'Loading…'; const j = await (await fetch('tracks.json')).json(); RAW = j.tracks; RAWY = j.year; $('bRaw').textContent = 'Raw tracks'; }
   drawBase(); draw();
 };
 if (qs.get('raw') === '1') $('bRaw').click();
 for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
+  showRaw = false; $('bRaw').setAttribute('aria-pressed', false);
   layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
 const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('mon').onchange = rerun; $('bsize').onchange = rerun; $('dur').onchange = rerun;
 const PNAME = {speed: 'cmocean speed', matter: 'cmocean matter', viridis: 'viridis', amp: 'cmocean amp', cividis: 'cividis'};
