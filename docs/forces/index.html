@@ -341,7 +341,7 @@ function runSim(x0, y0) {
   sim = {m0: +$('smon').value}; const F0 = forceAt(x0, y0, seasonOf(0)), s0 = dgAt(DG.sh, x0, y0, 0.001);   // start at the local steady velocity: (Gf + s Sf) v + F = 0
   const A0 = a + s0 * e, B0 = b + s0 * f, C0 = c + s0 * g, D0 = d + s0 * k, det = A0 * D0 - B0 * C0;
   const vx0 = -(D0 * F0[0] - B0 * F0[1]) / det, vy0 = -(-C0 * F0[0] + A0 * F0[1]) / det;
-  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(false), GD: Array.from({length: NP}, () => [false]), done: 0, C: [[x0, y0]], x0, y0, t0: performance.now(), fixed: null};
+  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(false), GD: Array.from({length: NP}, () => [false]), done: 0, C: [[x0, y0]], R: [0], x0, y0, t0: performance.now(), fixed: null};
   $('scrubRow').hidden = false; $('scrub').max = DAYS;
   cancelAnimationFrame(anim); tick();
 }
@@ -349,6 +349,13 @@ const GR = U.gr;
 function grBin(x, y) {                    // depth bin of the 50 km-smoothed seabed, read back from the shallow-water factor exp(-depth / 500 m)
   const s = dgAt(DG.sh, x, y, 0.001), hs = s >= 0.999 ? 0 : s <= 0.0005 ? 1e9 : -500 * Math.log(s);
   let k = 0; while (k < GR.edges.length && hs >= GR.edges[k]) k++; return k;
+}
+function medoid(pts) {                    // the path position closest to the others (sum of distances to up to 50 of them): always a real
+  if (pts.length < 10) return null;        // position at sea, so a cloud split in two groups doesn't put the centre on land between them
+  const ref = pts.filter((_, i) => i % Math.ceil(pts.length / 50) === 0);
+  let best = null, bs = Infinity;
+  for (const p of pts) { let s = 0; for (const r of ref) s += Math.hypot(p[0] - r[0], p[1] - r[1]); if (s < bs) { bs = s; best = p; } }
+  return best;
 }
 function advance(day) {                   // simulate only up to the day on screen: the work is spread over the animation, so a drop never freezes the page
   const h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L, P = sim.P;
@@ -365,14 +372,14 @@ function advance(day) {                   // simulate only up to the day on scre
         if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
       sim.V[p] = [vx, vy];
       if (sample(x, y)) { path.push([x, y]); sim.G[p] = rnd() < GR.pg[grBin(x, y)]; sim.GD[p].push(sim.G[p]); } }
-    const al = P.filter(q => q.length > dd + 1);
-    sim.C.push(al.length >= 10 ? [al.reduce((s, q) => s + q[dd + 1][0], 0) / al.length, al.reduce((s, q) => s + q[dd + 1][1], 0) / al.length] : null);
+    const pts = P.filter(q => q.length > dd + 1).map(q => q[dd + 1]), m = medoid(pts); sim.C.push(m);
+    const r = m ? pts.map(p => Math.hypot(p[0] - m[0], p[1] - m[1])).sort((a, b) => a - b) : []; sim.R.push(m ? r[r.length >> 1] : Infinity);
   }
 }
 function stats(day) {
   const pts = sim.P.filter(p => p.length > day).map(p => p[day]);
   if (!pts.length) return null;
-  const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const c = sim.C[day] || [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length], mx = c[0], my = c[1];   // the black line's point
   const r = pts.map(p => Math.hypot(p[0] - mx, p[1] - my)).sort((a, b) => a - b);
   return {mx, my, r50: r[Math.floor(r.length / 2)], n: pts.length, dist: Math.hypot(mx - sim.x0, my - sim.y0)};
 }
@@ -381,11 +388,29 @@ function grayBase() {                      // faded map under a dropped berg, ma
     const g = baseG.getContext('2d'); g.filter = 'saturate(0.2)'; g.drawImage(base, 0, 0); }
   return baseG;
 }
-const NDRAW = 50;                           // paths drawn as lines; all NP paths still give the dots and the numbers
+const NDRAW = 200;                          // paths drawn as lines (all of them)
 function pxPaths() {                        // pixel positions of the drawn paths, computed once per drop and size
   if (!sim.px || sim.px.S !== S) sim.px = {S, P: sim.P.slice(0, NDRAW).map(() => [])};
   sim.px.P.forEach((q, i) => { const p = sim.P[i]; for (let j = q.length; j < p.length; j++) q.push(toPx(...p[j])); });   // map only the new days
   return sim.px.P;
+}
+function drawTrails(day, colAt) {            // add the path pieces from the last drawn day to this one; start over on resize or scrubbing back
+  const W = S * DPR;
+  if (!sim.tr || sim.tr.W !== W || day < sim.tr.upto) {
+    const cv2 = sim.tr && sim.tr.W === W ? sim.tr.cv : Object.assign(document.createElement('canvas'), {width: W, height: W});
+    sim.tr = {cv: cv2, W, upto: 0, g: cv2.getContext('2d')}; sim.tr.g.clearRect(0, 0, W, W);
+  }
+  const T = sim.tr, g = T.g; if (day <= T.upto) return;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.lineWidth = 1; g.globalAlpha = 0.55; g.lineJoin = 'round';
+  const NB = Math.min(12, DAYS), Q = pxPaths(), k = Math.max(1, Math.ceil(DAYS / 730));   // long runs: one point every k days
+  for (let bk = Math.floor(T.upto * NB / DAYS); bk < NB; bk++) {   // paths coloured by time: light = early, dark = late
+    const s0 = Math.max(T.upto, Math.floor(bk * DAYS / NB)), s1 = Math.min(day, Math.floor((bk + 1) * DAYS / NB)); if (s0 >= s1) { if (s0 >= day) break; continue; }
+    g.strokeStyle = colAt((bk + 0.5) / NB); g.beginPath();
+    for (const p of Q) { const e = Math.min(s1, p.length - 1); if (e <= s0) continue;
+      g.moveTo(p[s0][0], p[s0][1]); for (let d = s0 + k; d < e; d += k) g.lineTo(p[d][0], p[d][1]); g.lineTo(p[e][0], p[e][1]); }
+    g.stroke();
+  }
+  T.upto = day;
 }
 function draw() {
   if (!base) return;
@@ -396,15 +421,7 @@ function draw() {
   $('scrub').value = day; $('scrubLbl').textContent = DAYS > 365 ? 'year ' + (day / 365.25).toFixed(1) + ' / ' + Math.round(DAYS / 365.25) : 'day ' + day + ' / ' + DAYS;
   const colAt = t => { t = Math.max(0, Math.min(1, t)) * (PLASMA.length - 1); const i = Math.min(PLASMA.length - 2, Math.floor(t)), f = t - i, a = hex(PLASMA[i]), b = hex(PLASMA[i + 1]);
     return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')'; };
-  const NB = Math.min(12, DAYS); ctx.lineWidth = 1; ctx.globalAlpha = 0.55; ctx.lineJoin = 'round';
-  for (let bk = 0; bk < NB; bk++) {               // paths coloured by time: light = early, dark = late
-    const s0 = Math.floor(bk * DAYS / NB), s1 = Math.floor((bk + 1) * DAYS / NB); if (s0 >= day) break;
-    ctx.strokeStyle = colAt((bk + 0.5) / NB); ctx.beginPath();
-    for (const p of pxPaths()) { const e = Math.min(s1, day, p.length - 1); if (e <= s0) continue;
-      const k = Math.max(1, Math.ceil(DAYS / 730));   // long runs: draw every k-th day
-      ctx.moveTo(p[s0][0], p[s0][1]); for (let d = s0 + k; d < e; d += k) ctx.lineTo(p[d][0], p[d][1]); ctx.lineTo(p[e][0], p[e][1]); }
-    ctx.stroke();
-  }
+  drawTrails(day, colAt); ctx.drawImage(sim.tr.cv, 0, 0, S, S);   // all paths, each new piece drawn once onto a kept layer
   ctx.globalAlpha = 1;
   ctx.strokeStyle = css('--ink-3'); ctx.lineWidth = 1;    // paths that left the data area: hollow ring where they stopped
   for (const p of sim.P) if (p.length - 1 < day) { const [px, py] = toPx(...p[p.length - 1]); ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 7); ctx.stroke(); }
@@ -413,9 +430,9 @@ function draw() {
   ctx.fillStyle = css('--ink-3');           // grounded bergs: grey squares
   sim.P.forEach((p, i) => { if (p.length > day && sim.GD[i][day]) { const [px, py] = toPx(...p[day]); ctx.beginPath(); ctx.rect(px - 2.6, py - 2.6, 5.2, 5.2); ctx.fill(); ctx.stroke(); } });
   // centre track with day labels
-  const pts = sim.C.slice(0, day + 1).map((c, d) => c && [...toPx(...c), d]).filter(Boolean);
+  const pts = sim.C.slice(0, day + 1).map((c, d) => c && sim.R[d] < 300 && [...toPx(...c), d, c]).filter(Boolean);   // no centre once the cloud is spread out
   if (pts.length > 1) {
-    ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.beginPath(); pts.forEach(([px, py, , c], i) => { const q = pts[i - 1]; (i && Math.hypot(c[0] - q[3][0], c[1] - q[3][1]) < 100) ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
     ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4.5; ctx.stroke(); ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2; ctx.stroke();
     ctx.font = '500 11px ' + css('--mono'); ctx.textBaseline = 'middle';
     const used = [toPx(sim.x0, sim.y0)];           // skip a label that would sit on another one
