@@ -121,7 +121,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <h2>Drop an iceberg</h2>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="sub">Start <select id="smon" class="sel" aria-label="Start month"><option value="0">Jan</option><option value="1">Feb</option><option value="2">Mar</option><option value="3">Apr</option><option value="4">May</option><option value="5">Jun</option><option value="6">Jul</option><option value="7">Aug</option><option value="8">Sep</option><option value="9">Oct</option><option value="10">Nov</option><option value="11">Dec</option></select></label>
-        <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option>365</option></select></label>
+        <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option value="365">1 y</option><option value="730">2 y</option><option value="1826">5 y</option><option value="3652">10 y</option><option value="7305">20 y</option></select></label>
       </div>
       <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
       <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point (underdamped SFI: drift bumps, flow along depth contours and shallow-water friction, fitted on 1978–2026). Forecasts were tested at 30 days.</div>
@@ -391,9 +391,9 @@ function draw() {
   if (!base) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(sim ? grayBase() : base, 0, 0, S, S);
   if (!sim) return;
-  const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS)));
+  const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / ((DAYS > 365 ? 8000 : Math.max(3600, 10 * DAYS)) / DAYS)));
   advance(day);
-  $('scrub').value = day; $('scrubLbl').textContent = 'day ' + day + ' / ' + DAYS;
+  $('scrub').value = day; $('scrubLbl').textContent = DAYS > 365 ? 'year ' + (day / 365.25).toFixed(1) + ' / ' + Math.round(DAYS / 365.25) : 'day ' + day + ' / ' + DAYS;
   const colAt = t => { t = Math.max(0, Math.min(1, t)) * (PLASMA.length - 1); const i = Math.min(PLASMA.length - 2, Math.floor(t)), f = t - i, a = hex(PLASMA[i]), b = hex(PLASMA[i + 1]);
     return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')'; };
   const NB = Math.min(12, DAYS); ctx.lineWidth = 1; ctx.globalAlpha = 0.55; ctx.lineJoin = 'round';
@@ -401,7 +401,8 @@ function draw() {
     const s0 = Math.floor(bk * DAYS / NB), s1 = Math.floor((bk + 1) * DAYS / NB); if (s0 >= day) break;
     ctx.strokeStyle = colAt((bk + 0.5) / NB); ctx.beginPath();
     for (const p of pxPaths()) { const e = Math.min(s1, day, p.length - 1); if (e <= s0) continue;
-      ctx.moveTo(p[s0][0], p[s0][1]); for (let d = s0 + 1; d <= e; d++) ctx.lineTo(p[d][0], p[d][1]); }
+      const k = Math.max(1, Math.ceil(DAYS / 730));   // long runs: draw every k-th day
+      ctx.moveTo(p[s0][0], p[s0][1]); for (let d = s0 + k; d < e; d += k) ctx.lineTo(p[d][0], p[d][1]); ctx.lineTo(p[e][0], p[e][1]); }
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -421,13 +422,13 @@ function draw() {
     for (let k = 4; k >= 1; k--) { const td = Math.round(DAYS * k / 4), q = pts.find(p => p[2] === td); if (!q) continue;
       ctx.fillStyle = css('--ink'); ctx.beginPath(); ctx.arc(q[0], q[1], 3.5, 0, 7); ctx.fill();
       if (used.some(([ux, uy]) => Math.hypot(ux - q[0], uy - q[1]) < 34)) continue; used.push([q[0], q[1]]);
-      const t = td + ' d'; ctx.lineWidth = 3; ctx.strokeStyle = css('--bg'); ctx.strokeText(t, q[0] + 7, q[1] - 7); ctx.fillText(t, q[0] + 7, q[1] - 7); }
+      const t = DAYS > 365 ? Math.round(td / 365.25 * 10) / 10 + ' y' : td + ' d'; ctx.lineWidth = 3; ctx.strokeStyle = css('--bg'); ctx.strokeText(t, q[0] + 7, q[1] - 7); ctx.fillText(t, q[0] + 7, q[1] - 7); }
   }
   const [sx, sy] = toPx(sim.x0, sim.y0); ctx.lineWidth = 2; ctx.strokeStyle = css('--ink'); ctx.fillStyle = css('--bg');
   ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke();
   const st = stats(day);
   const ng = sim.GD.filter((q, i) => sim.P[i].length > day && q[day]).length;
-  if (st) $('simText').innerHTML = 'Cloud centre (black line) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.';
+  if (st) $('simText').innerHTML = 'Cloud centre (black line) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.' + (DAYS > 365 ? ' Forecasts are tested up to 30 days only: over years, read the cloud as where the currents tend to carry bergs.' : '');
   return day;
 }
 function tick() { const d = draw(); if (d < DAYS && sim.fixed == null) anim = requestAnimationFrame(tick); }
