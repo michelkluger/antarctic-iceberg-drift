@@ -370,7 +370,9 @@ function advance(day) {                   // simulate only up to the day on scre
     const ref = alive.filter((_, i) => i % Math.ceil(alive.length / 50) === 0); let best = -1, bs = Infinity;
     for (const p of alive) { const [x, y] = P[p][dd + 1]; let s = 0; for (const r of ref) { const q = P[r][dd + 1]; s += Math.hypot(x - q[0], y - q[1]); }
       sim.S[p] += s / ref.length; if (sim.S[p] < bs) { bs = sim.S[p]; best = p; } }
-    sim.T.push(best); sim.C.push(best >= 0 ? P[best][dd + 1] : null);
+    const cur = sim.T[dd];                 // keep the same berg (no jumps): switch only if another is clearly more typical; if it left the data area, its line ends there
+    if (cur >= 0 && (P[cur].length <= dd + 1 || sim.S[cur] <= 1.2 * bs)) best = cur;
+    sim.T.push(best); sim.C.push(best >= 0 && P[best].length > dd + 1 ? P[best][dd + 1] : null);
   }
 }
 function stats(day) {
