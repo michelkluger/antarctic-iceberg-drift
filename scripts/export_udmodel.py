@@ -8,7 +8,7 @@ Adds "ud" and "ud_val" to docs/forces/model.json; the page simulates
 F: bumps (C, ax, ay, sF); E: depth-contour force and s: shallow-water factor, both on a coarse grid (dg).
 Usage: export_udmodel.py out/forces docs/forces/model.json RAW_DIR
 """
-import json, os, sys
+import base64, json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bathy import grid_at
@@ -31,7 +31,9 @@ m = json.load(open(out))
 m["ud"] = {"C": np.round(CF, 1).tolist(), "ax": np.round(c[:K], 5).tolist(), "ay": np.round(c[K:2 * K], 5).tolist(),
            "Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K": K,
            "dg": {"x0": X0, "step": ST, "n": N, "ex": np.round(100 * ex).astype(int).tolist(), "ey": np.round(100 * ey).astype(int).tolist(),
-                  "sh": np.round(1000 * sh).astype(int).tolist()}}              # ex, ey x100; sh x1000
+                  "sh": np.round(1000 * sh).astype(int).tolist()},              # ex, ey x100; sh x1000
+           # land and ice shelves (ETOPO ice surface above sea level) on the 10 km grid, as a base64 bitmask, row-major from X0=-5000
+           "land": {"x0": -5000.0, "step": 10.0, "n": int(G["h"].shape[0]), "bits": base64.b64encode(np.packbits((G["h"] <= 0).ravel())).decode()}}
 m["ud_val"] = {k: r(n, key) for k, (n, key) in {
     "err": ("F_combo", "err_km"), "in90": ("F_combo", "in90"), "err_bumps": ("F_bumps", "err_km"), "err_wind": ("F_combo_wind", "err_km"),
     "err_still": ("F_stays-put15", "err_km"), "forecasts": ("F_combo", "forecasts"), "bergs": ("F_combo", "bergs")}.items()}
