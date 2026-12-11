@@ -341,7 +341,7 @@ function runSim(x0, y0) {
   sim = {m0: +$('smon').value}; const F0 = forceAt(x0, y0, seasonOf(0)), s0 = dgAt(DG.sh, x0, y0, 0.001);   // start at the local steady velocity: (Gf + s Sf) v + F = 0
   const A0 = a + s0 * e, B0 = b + s0 * f, C0 = c + s0 * g, D0 = d + s0 * k, det = A0 * D0 - B0 * C0;
   const vx0 = -(D0 * F0[0] - B0 * F0[1]) / det, vy0 = -(-C0 * F0[0] + A0 * F0[1]) / det;
-  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(false), GD: Array.from({length: NP}, () => [false]), done: 0, C: [[x0, y0]], R: [0], x0, y0, t0: performance.now(), fixed: null};
+  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(false), GD: Array.from({length: NP}, () => [false]), done: 0, C: [[x0, y0]], T: [0], S: new Float64Array(NP), x0, y0, t0: performance.now(), fixed: null};
   $('scrubRow').hidden = false; $('scrub').max = DAYS;
   cancelAnimationFrame(anim); tick();
 }
@@ -349,25 +349,6 @@ const GR = U.gr;
 function grBin(x, y) {                    // depth bin of the 50 km-smoothed seabed, read back from the shallow-water factor exp(-depth / 500 m)
   const s = dgAt(DG.sh, x, y, 0.001), hs = s >= 0.999 ? 0 : s <= 0.0005 ? 1e9 : -500 * Math.log(s);
   let k = 0; while (k < GR.edges.length && hs >= GR.edges[k]) k++; return k;
-}
-function medoid(pts) {                    // the path position closest to the others (sum of distances to up to 50 of them): always a real
-  if (pts.length < 10) return null;        // position at sea, so a cloud split in two groups doesn't put the centre on land between them
-  const ref = pts.filter((_, i) => i % Math.ceil(pts.length / 50) === 0);
-  let best = null, bs = Infinity;
-  for (const p of pts) { let s = 0; for (const r of ref) s += Math.hypot(p[0] - r[0], p[1] - r[1]); if (s < bs) { bs = s; best = p; } }
-  return best;
-}
-function denseCentre(pts, prev) {           // densest part of the cloud, followed from yesterday's centre (mean shift, 150 km kernel): smooth, at sea.
-  if (pts.length < NP / 2) return null;      // The line ends once it no longer stands for the cloud: half the paths have left the data area,
-  if (!prev) return medoid(pts);             // or fewer than 20% of the rest are within 300 km of it (the cloud moved on or split).
-  let [cx, cy] = prev; const h2 = 2 * 150 * 150;
-  for (let it = 0; it < 15; it++) {
-    let sw = 0, sx = 0, sy = 0;
-    for (const p of pts) { const w = Math.exp(-((p[0] - cx) ** 2 + (p[1] - cy) ** 2) / h2); sw += w; sx += w * p[0]; sy += w * p[1]; }
-    if (sw < 1e-6) return null;
-    const nx = sx / sw, ny = sy / sw, mv = Math.hypot(nx - cx, ny - cy); cx = nx; cy = ny; if (mv < 1) break;
-  }
-  return pts.filter(p => Math.hypot(p[0] - cx, p[1] - cy) < 300).length >= 0.2 * pts.length ? [cx, cy] : null;
 }
 function advance(day) {                   // simulate only up to the day on screen: the work is spread over the animation, so a drop never freezes the page
   const h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L, P = sim.P;
@@ -384,8 +365,12 @@ function advance(day) {                   // simulate only up to the day on scre
         if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
       sim.V[p] = [vx, vy];
       if (sample(x, y)) { path.push([x, y]); sim.G[p] = rnd() < GR.pg[grBin(x, y)]; sim.GD[p].push(sim.G[p]); } }
-    const pts = P.filter(q => q.length > dd + 1).map(q => q[dd + 1]), m = sim.C[dd] ? denseCentre(pts, sim.C[dd]) : null; sim.C.push(m);
-    const r = m ? pts.map(p => Math.hypot(p[0] - m[0], p[1] - m[1])).sort((a, b) => a - b) : []; sim.R.push(m ? r[r.length >> 1] : Infinity);
+    // typical berg: the path with the smallest running distance to the others (to up to 50 of them each day); a real path, so smooth and at sea
+    const alive = []; for (let p = 0; p < NP; p++) { if (P[p].length > dd + 1) alive.push(p); else sim.S[p] = Infinity; }
+    const ref = alive.filter((_, i) => i % Math.ceil(alive.length / 50) === 0); let best = -1, bs = Infinity;
+    for (const p of alive) { const [x, y] = P[p][dd + 1]; let s = 0; for (const r of ref) { const q = P[r][dd + 1]; s += Math.hypot(x - q[0], y - q[1]); }
+      sim.S[p] += s / ref.length; if (sim.S[p] < bs) { bs = sim.S[p]; best = p; } }
+    sim.T.push(best); sim.C.push(best >= 0 ? P[best][dd + 1] : null);
   }
 }
 function stats(day) {
@@ -442,9 +427,10 @@ function draw() {
   ctx.fillStyle = css('--ink-3');           // grounded bergs: grey squares
   sim.P.forEach((p, i) => { if (p.length > day && sim.GD[i][day]) { const [px, py] = toPx(...p[day]); ctx.beginPath(); ctx.rect(px - 2.6, py - 2.6, 5.2, 5.2); ctx.fill(); ctx.stroke(); } });
   // centre track with day labels
-  const pts = sim.C.slice(0, day + 1).map((c, d) => c && [...toPx(...c), d, c]).filter(Boolean);   // no centre once the cloud is spread out
+  let ti = -1; for (let d = Math.min(day, sim.T.length - 1); d >= 0 && ti < 0; d--) ti = sim.T[d];   // the typical berg's path so far (the last one, once all have left)
+  const pts = ti >= 0 ? sim.P[ti].slice(0, day + 1).map((c, d) => [...toPx(...c), d]) : [];
   if (pts.length > 1) {
-    ctx.beginPath(); pts.forEach(([px, py, , c], i) => { const q = pts[i - 1]; (i && Math.hypot(c[0] - q[3][0], c[1] - q[3][1]) < 100) ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
     ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4.5; ctx.stroke(); ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2; ctx.stroke();
     ctx.font = '500 11px ' + css('--mono'); ctx.textBaseline = 'middle';
     const used = [toPx(sim.x0, sim.y0)];           // skip a label that would sit on another one
@@ -457,7 +443,7 @@ function draw() {
   ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke();
   const st = stats(day);
   const ng = sim.GD.filter((q, i) => sim.P[i].length > day && q[day]).length;
-  if (st) $('simText').innerHTML = 'Cloud centre (black line) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.' + (DAYS > 365 ? ' Forecasts are tested up to 30 days only: over years, read the cloud as where the currents tend to carry bergs.' : '');
+  if (st) $('simText').innerHTML = 'Typical berg (black line: the path closest to the others) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.' + (DAYS > 365 ? ' Forecasts are tested up to 30 days only: over years, read the cloud as where the currents tend to carry bergs.' : '');
   return day;
 }
 function tick() { const d = draw(); if (d < DAYS && sim.fixed == null) anim = requestAnimationFrame(tick); }
