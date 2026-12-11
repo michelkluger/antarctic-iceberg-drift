@@ -39,11 +39,17 @@ SUBSETS = {   # season by month; periods hold about equal numbers of moving fixe
     "JJA": lambda d: d.dt.month.isin([6, 7, 8]), "SON": lambda d: d.dt.month.isin([9, 10, 11]),
     "1978-2002": lambda d: d.dt.year <= 2002, "2003-2009": lambda d: d.dt.year.between(2003, 2009),
     "2011-2017": lambda d: d.dt.year.between(2011, 2017), "2018-2026": lambda d: d.dt.year >= 2018,
+    "upto2017": lambda d: d.dt.year <= 2017,   # time-split validation: train on the past, forecast 2018+
+    "modern2017": lambda d: d.dt.year.between(1999, 2017),   # same, QuikSCAT + ASCAT only (see in_subset)
+    "upto2013": lambda d: d.dt.year <= 2013,   # model choice: train on 1978-2013, test 2014-2017, keep 2018+ untouched
+    "r0413": lambda d: d.dt.year.between(2004, 2013),   # recent decade only
 }
 
 
 def in_subset(df, name):
-    return SUBSETS[name](pd.Timestamp("1976-01-01") + pd.to_timedelta(df.day, "D"))
+    t = pd.Timestamp("1976-01-01") + pd.to_timedelta(df.day, "D")
+    k = np.logical_and.reduce([SUBSETS[n](t).values for n in name.split("+")])   # "DJF+upto2013" = both
+    return k & df.sensor.isin(["qscat", "ascat"]) if name.startswith("modern") else k   # older tracks are smoothed
 
 
 def is_heldout(name):
@@ -76,7 +82,7 @@ def spread_basis(C, sigma):
     return make_basis(f, dim=2, rank=2, n_features=K)
 
 
-def collection(df, piece=120):
+def collection(df, piece=120, extra_cols=None):
     """Pack tracks into a compact (T, N) array.
 
     The field is assumed stationary, so absolute dates do not matter.  Each
@@ -85,6 +91,7 @@ def collection(df, piece=120):
     between them, so no increment spans two pieces.  Day gaps inside a piece
     stay masked frames.  SFI's cost grows with T x N, so this keeps it about
     the size of the data instead of 50 years x 400 bergs.
+    extra_cols {name: [columns]} adds per-fix values as SFI time-series extras of shape (T, N, k).
     """
     from SFI import TrajectoryCollection
     pieces = []
@@ -97,17 +104,25 @@ def collection(df, piece=120):
     span = sum(p.day.values[-1] - p.day.values[0] + 2 for p in pieces)
     lanes = max(1, int(np.ceil(span / (1.5 * piece))))
     cursor = np.zeros(lanes, dtype=int)
-    lane, t, xy = [], [], []
+    extra_cols = extra_cols or {}
+    lane, t, xy, ex = [], [], [], {k: [] for k in extra_cols}
     for p in pieces:
         k = int(np.argmin(cursor))
         tt = cursor[k] + (p.day.values - p.day.values[0])
         lane.append(np.full(len(p), k)); t.append(tt); xy.append(p[["x", "y"]].values)
+        for name, cols in extra_cols.items():
+            ex[name].append(p[cols].values)
         cursor[k] = tt[-1] + 2
     lane, t, xy = np.concatenate(lane), np.concatenate(t), np.concatenate(xy)
     X = np.zeros((int(t.max()) + 1, lanes, 2)); mask = np.zeros(X.shape[:2], bool)
     X[t, lane] = xy; mask[t, lane] = True
     assert mask.sum() == len(xy), "two fixes landed on one frame"
-    return TrajectoryCollection.from_arrays(X=X, dt=1.0, mask=mask)
+    extras = {}
+    for name, cols in extra_cols.items():
+        from SFI.trajectory.dataset import time_series_extra
+        E = np.zeros(X.shape[:2] + (len(cols),)); E[t, lane] = np.concatenate(ex[name])
+        extras[name] = time_series_extra(E)
+    return TrajectoryCollection.from_arrays(X=X, dt=1.0, mask=mask, **({"extras_local": extras} if extras else {}))
 
 
 T0 = time.time()
@@ -164,6 +179,9 @@ if __name__ == "__main__":
         z = np.load(os.path.join(out, "fit.npz")); CF, CD = z["CF"], z["CD"]
     else:
         CF, CD = centres(use[["x", "y"]].values, H_F), centres(use[["x", "y"]].values, H_D)
+    hf = next((float(a.split("=", 1)[1]) for a in sys.argv[3:] if a.startswith("hf=")), None)
+    if hf:                                                  # sharper drift basis (model-choice screening)
+        H_F = hf; CF = centres(use[["x", "y"]].values, H_F)
     print(f"drift centres {len(CF)} ({2 * len(CF)} features), spread centres {len(CD)}", flush=True)
     stage(f"drift centres {len(CF)} ({2 * len(CF)} terms), spread centres {len(CD)}")
     if "bench" in sys.argv:
@@ -176,7 +194,7 @@ if __name__ == "__main__":
     print("Lambda (km2):", np.round(np.asarray(rd.get("Lambda")), 2).tolist())
     print("predicted force MSE:", rd.get("force_predicted_MSE"))
     os.makedirs(out, exist_ok=True)
-    np.savez(os.path.join(out, f"fit_{'holdout_' if holdout else ''}{subset}.npz" if subset else "fit_holdout.npz" if holdout else "fit.npz"), CF=CF, CD=CD,
+    np.savez(os.path.join(out, f"fit_{'holdout_' if holdout else ''}{subset}{'_hf%d' % hf if hf else ''}.npz" if subset else "fit_holdout.npz" if holdout else "fit.npz"), CF=CF, CD=CD,
              cF=np.asarray(inf.force_coefficients), covF=np.asarray(inf.force_coefficients_covariance),
              cD=np.asarray(inf.diffusion_coefficients), sF=0.8 * H_F, sD=0.8 * H_D)
     if subset:

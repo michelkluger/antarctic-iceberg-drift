@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What pushes Antarctic icebergs</title>
-<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible iceberg paths, from a week to a year, with an underdamped SFI model (velocity, friction, noise) pruned by PASTIS. A held-out test reports forecast error against a stay-put guess.">
+<meta name="claude:search" content="An interactive polar map of the forces that move free-floating Antarctic icebergs, fitted from 50 years of daily satellite positions. Arrows show the average drift, shading shows drift speed or random spreading, a switch compares the four seasons and four periods since 1978 with an animated morph, and clicking the sea simulates 200 possible iceberg paths, from a week to a year, with an underdamped SFI model (velocity, friction, noise). A held-out test reports forecast error against a stay-put guess.">
 <meta name="description" content="Drift and spreading fields of Antarctic icebergs, inferred from 155,000 daily scatterometer positions with Stochastic Force Inference.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -123,7 +123,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option>365</option></select></label>
       </div>
       <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
-      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point (underdamped SFI + PASTIS). Forecasts were tested at 30 days.</div>
+      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point (underdamped SFI, all drift bumps). Forecasts were tested at 30 days.</div>
     </div>
     <div class="card">
       <h2>Tested on <span id="vBergs"></span> icebergs it never saw</h2>
@@ -131,8 +131,8 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <div class="tile"><div class="v"><span id="vModel"></span> km</div><div class="l">30-day forecast error, model</div></div>
         <div class="tile"><div class="v"><span id="vStill"></span> km</div><div class="l">if you guess "stays put"</div></div>
       </div>
-      <div class="wfh">Simpler model, same accuracy (trained 1978–2013, tested 2014–2017)</div>
-      <svg id="wf" viewBox="0 0 400 56" role="img" aria-label="30-day forecast error: stays put, all bumps, PASTIS"></svg>
+      <div class="wfh">30-day error on unseen years (trained 1978–2013, tested 2014–2017)</div>
+      <svg id="wf" viewBox="0 0 400 74" role="img" aria-label="30-day forecast error: stays put, PASTIS, this map's model, with known winds"></svg>
       <div class="ok"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#0aac23"/><path d="M4 7.2 6.1 9.2 10 5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
         <span id="wfNote"></span></div>
     </div>
@@ -154,14 +154,14 @@ const UV = MODEL.ud_val; $('vBergs').textContent = UV.bergs; $('vModel').textCon
 $('vStill').textContent = fmt(UV.err_still, 0);
 
 { // 30-day error on 2014-2017, model trained on 1978-2013 (scripts/underdamped.py)
-  const rows = [['Stays put', UV.err_still], ['All ' + MODEL.ud.K + ' bumps', UV.err_full], ['PASTIS: ' + UV.kept + ' bumps', UV.err]];
+  const rows = [['Stays put', UV.err_still], ['PASTIS: ' + UV.kept + ' bumps', UV.err_pastis], ['This map: ' + MODEL.ud.K + ' bumps', UV.err], ['+ known winds', UV.err_wind]];
   const X = v => 118 + v / 110 * 238; let s = '';
   rows.forEach(([name, b], i) => { const y = 2 + i * 18;
     s += '<text x="0" y="' + (y + 11) + '" font-size="11.5" fill="var(--ink-2)">' + name + '</text>';
     s += '<rect x="' + X(0) + '" y="' + y + '" width="' + (X(b) - X(0)) + '" height="13" rx="2" fill="' + (i === 2 ? 'var(--step)' : 'var(--ink-3)') + '"/>';
     s += '<text x="' + (X(b) + 5) + '" y="' + (y + 11) + '" font-size="11" fill="var(--ink)" font-family="var(--mono)">' + fmt(b, 0) + ' km</text>'; });
   $('wf').innerHTML = s;
-  $('wfNote').innerHTML = 'PASTIS keeps <b>' + UV.kept + ' of ' + MODEL.ud.K + '</b> drift bumps at about the same error. Its 90% area holds <b>' + Math.round(100 * UV.in90) + '%</b> of real positions' + (UV.in90 > 0.93 ? ' (too wide).' : '.'); }
+  $('wfNote').innerHTML = 'The 90% area holds <b>' + Math.round(100 * UV.in90) + '%</b> of real positions. PASTIS keeps ' + UV.kept + ' bumps at about the same error, but its area is too wide (' + Math.round(100 * UV.in90_pastis) + '%). Known winds help a little; ocean-model currents do no better than this map.'; }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
@@ -309,7 +309,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MON = new Date().getMonth();   // the tooltip's sea ice is this month's average
 function iceAt(x, y, mon) { const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step);
   return ix < 0 || iy < 0 || ix >= N || iy >= N ? 0 : MODEL.sic[mon][iy * N + ix] / 100; }
-// underdamped SFI pruned with PASTIS: dv = (F(x) + Gf v) dt + L dW, dx = v dt (scripts/underdamped.py, export_udmodel.py)
+// underdamped SFI, model-free preset: dv = (F(x) + Gf v) dt + L dW, dx = v dt (scripts/underdamped.py, export_udmodel.py)
 const U = MODEL.ud, SUB = 4;
 function udForce(x, y) {
   let fx = 0, fy = 0;
