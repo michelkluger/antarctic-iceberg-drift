@@ -357,17 +357,17 @@ function medoid(pts) {                    // the path position closest to the ot
   for (const p of pts) { let s = 0; for (const r of ref) s += Math.hypot(p[0] - r[0], p[1] - r[1]); if (s < bs) { bs = s; best = p; } }
   return best;
 }
-function denseCentre(pts, prev) {           // densest part of the cloud, found from yesterday's centre (mean shift, 150 km kernel):
-  if (pts.length < 10) return null;          // moves smoothly, stays where the paths are, and follows one branch when the cloud splits
-  if (!prev) return medoid(pts);
+function denseCentre(pts, prev) {           // densest part of the cloud, followed from yesterday's centre (mean shift, 150 km kernel): smooth, at sea.
+  if (pts.length < NP / 2) return null;      // The line ends once it no longer stands for the cloud: half the paths have left the data area,
+  if (!prev) return medoid(pts);             // or fewer than 20% of the rest are within 300 km of it (the cloud moved on or split).
   let [cx, cy] = prev; const h2 = 2 * 150 * 150;
-  for (let it = 0; it < 10; it++) {
+  for (let it = 0; it < 15; it++) {
     let sw = 0, sx = 0, sy = 0;
     for (const p of pts) { const w = Math.exp(-((p[0] - cx) ** 2 + (p[1] - cy) ** 2) / h2); sw += w; sx += w * p[0]; sy += w * p[1]; }
-    if (sw < 1e-3) return medoid(pts);       // the paths have all left the neighbourhood: restart from the most central one
+    if (sw < 1e-6) return null;
     const nx = sx / sw, ny = sy / sw, mv = Math.hypot(nx - cx, ny - cy); cx = nx; cy = ny; if (mv < 1) break;
   }
-  return [cx, cy];
+  return pts.filter(p => Math.hypot(p[0] - cx, p[1] - cy) < 300).length >= 0.2 * pts.length ? [cx, cy] : null;
 }
 function advance(day) {                   // simulate only up to the day on screen: the work is spread over the animation, so a drop never freezes the page
   const h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L, P = sim.P;
@@ -384,7 +384,7 @@ function advance(day) {                   // simulate only up to the day on scre
         if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
       sim.V[p] = [vx, vy];
       if (sample(x, y)) { path.push([x, y]); sim.G[p] = rnd() < GR.pg[grBin(x, y)]; sim.GD[p].push(sim.G[p]); } }
-    const pts = P.filter(q => q.length > dd + 1).map(q => q[dd + 1]), m = denseCentre(pts, sim.C[dd]); sim.C.push(m);
+    const pts = P.filter(q => q.length > dd + 1).map(q => q[dd + 1]), m = sim.C[dd] ? denseCentre(pts, sim.C[dd]) : null; sim.C.push(m);
     const r = m ? pts.map(p => Math.hypot(p[0] - m[0], p[1] - m[1])).sort((a, b) => a - b) : []; sim.R.push(m ? r[r.length >> 1] : Infinity);
   }
 }
