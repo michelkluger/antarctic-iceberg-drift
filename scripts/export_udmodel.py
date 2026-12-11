@@ -1,4 +1,5 @@
-"""Forecast model for the map: underdamped SFI, model-free preset, all drift bumps (scripts/underdamped.py ... model-free noerr).
+"""Forecast model for the map: underdamped SFI, model-free preset, all drift bumps, refit on every year 1978-2026
+(scripts/underdamped.py ... model-free noerr all). The test numbers come from the same setup trained on 1978-2013.
 
 Adds "ud" (centres, drift coefficients, friction matrix, noise Cholesky) and "ud_val" (2014-2017 test, with the
 PASTIS and known-wind runs for comparison) to docs/forces/model.json; the page simulates
@@ -9,7 +10,7 @@ import json, sys
 import numpy as np
 
 src, out = sys.argv[1:3]
-f = np.load(f"{src}/fit_ud_upto2013_noerr.npz")
+f = np.load(f"{src}/fit_ud_all_noerr.npz")
 CF, c, D, sF = f["CF"], f["c"], f["D"], np.unique(f["sF"])
 assert len(sF) == 1, "the page assumes one bump width"
 K = len(CF)

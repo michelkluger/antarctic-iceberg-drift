@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fit_forces import collection, H_F
 
 SRC = sys.argv[1]
-POS = [a for a in sys.argv[2:] if "=" not in a and a not in ("noerr", "pastis", "wind", "param")]
+POS = [a for a in sys.argv[2:] if "=" not in a and a not in ("noerr", "pastis", "wind", "param", "all")]
+ALL = "all" in sys.argv                  # deployment refit on every year (no test: 2014+ would be in-sample)
 PARAM = "param" in sys.argv              # exact parametric estimator (infer_force: shooting + errors-in-variables) instead of the linear one
 WIND = "wind" in sys.argv                # 4 wind terms: force += A w, w = NCEP 10 m wind at the berg (km/day)
 PRESET = POS[0] if POS else "constant-noise"
@@ -80,7 +81,7 @@ def basis():
 
 from SFI import UnderdampedLangevinInference
 t0 = time.time()
-inf = UnderdampedLangevinInference(collection(fx[(year <= 2013).values], extra_cols={"wind": ["wx", "wy"]} if WIND else None), max_memory_gb=MEM)
+inf = UnderdampedLangevinInference(collection(fx[(year <= 2013).values | ALL], extra_cols={"wind": ["wx", "wy"]} if WIND else None), max_memory_gb=MEM)
 inf.compute_diffusion_constant()
 if PARAM:
     inf.infer_force(basis())
@@ -111,7 +112,9 @@ if WIND:
     ev = np.linalg.eigvals(A)
     print(f"wind matrix A (1/day): {A.round(4).tolist()} -> {100 * np.abs(ev).mean():.2f}%/day of wind speed, turned {np.degrees(np.angle(ev[0])):.0f} deg", flush=True)
 print("friction matrix (1/day):", G.round(3).tolist(), "-> memory", (-1 / np.real(np.linalg.eigvals(G))).round(1).tolist(), "days", flush=True)
-np.savez(f"{SRC}/fit_ud_upto2013{TAG}.npz", CF=CF, c=c, D=D, sF=SIGV, A=A)
+np.savez(f"{SRC}/fit_ud_{'all' if ALL else 'upto2013'}{TAG}.npz", CF=CF, c=c, D=D, sF=SIGV, A=A)
+if ALL:
+    sys.exit(0)
 
 from drift_grid import DriftGrid
 drift = DriftGrid(CF, SIGV, c[:K], c[K:2 * K])
