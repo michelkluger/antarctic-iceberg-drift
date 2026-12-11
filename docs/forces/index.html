@@ -316,12 +316,19 @@ function dgAt(a, x, y, scale) {          // bilinear lookup on the depth grid
   const i = Math.floor(fx), j = Math.floor(fy), p = fx - i, q = fy - j, n = DG.n;
   return scale * (a[j * n + i] * (1 - p) * (1 - q) + a[j * n + i + 1] * p * (1 - q) + a[(j + 1) * n + i] * (1 - p) * q + a[(j + 1) * n + i + 1] * p * q);
 }
+const LM = U.land, LB = Uint8Array.from(atob(LM.bits), ch => ch.charCodeAt(0));
+function landAt(x, y) {                  // land or ice shelf on the 10 km bathymetry grid (outside the grid: sea)
+  const i = Math.round((x - LM.x0) / LM.step), j = Math.round((y - LM.x0) / LM.step);
+  if (i < 0 || j < 0 || i >= LM.n || j >= LM.n) return false;
+  const b = j * LM.n + i; return (LB[b >> 3] >> (7 - (b & 7))) & 1;
+}
 function udForce(x, y) {
   let fx = dgAt(DG.ex, x, y, 0.01), fy = dgAt(DG.ey, x, y, 0.01);
   for (let k = 0; k < U.C.length; k++) { const dx = x - U.C[k][0], dy = y - U.C[k][1], p = Math.exp(-(dx * dx + dy * dy) / (2 * U.sF * U.sF)); fx += p * U.ax[k]; fy += p * U.ay[k]; }
   return [fx, fy];
 }
 function runSim(x0, y0) {
+  if (landAt(x0, y0)) { $('simText').textContent = 'That is land or an ice shelf: drop the berg in the sea.'; return; }
   if (!sample(x0, y0)) { $('simText').textContent = 'No data there: pick a spot with shading (where free-floating bergs were seen).'; return; }
   DAYS = +$('dur').value; rngS = 12345; const P = [], h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L;
   const F0 = udForce(x0, y0), s0 = dgAt(DG.sh, x0, y0, 0.001);   // start at the local steady velocity: (Gf + s Sf) v + F = 0
@@ -331,7 +338,9 @@ function runSim(x0, y0) {
     for (let dd = 0; dd < DAYS; dd++) {
       for (let s = 0; s < SUB; s++) { const F = udForce(x, y), g1 = gauss(), g2 = gauss(), sw = dgAt(DG.sh, x, y, 0.001);
         const ax = F[0] + (a + sw * e) * vx + (b + sw * f) * vy, ay = F[1] + (c + sw * g) * vx + (d + sw * k) * vy;
-        vx += ax * h + sh * l11 * g1; vy += ay * h + sh * (l21 * g1 + l22 * g2); x += vx * h; y += vy * h; }
+        vx += ax * h + sh * l11 * g1; vy += ay * h + sh * (l21 * g1 + l22 * g2);
+        const nx = x + vx * h, ny = y + vy * h;
+        if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
       if (!sample(x, y)) break;
       path.push([x, y]); }
     P.push(path); }
@@ -399,7 +408,7 @@ if (PALS[qs.get('pal')]) CHOICE[qs.get('layer') === 'spread' ? 'spread' : 'speed
 if (qs.get('layer') === 'spread') { layer = 'spread'; $('bSpeed').setAttribute('aria-pressed', false); $('bSpread').setAttribute('aria-pressed', true); }
 new ResizeObserver(resize).observe(cv);
 if (qs.get('dur')) $('dur').value = qs.get('dur');
-const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
+const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { if (qs.get('dur')) $('dur').value = qs.get('dur'); runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
 $('bRaw').onclick = async () => {
   showRaw = !showRaw; $('bRaw').setAttribute('aria-pressed', showRaw);
