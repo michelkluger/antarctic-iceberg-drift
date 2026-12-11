@@ -25,11 +25,18 @@ X0, ST, N = -4500.0, 30.0, 301
 g = X0 + ST * np.arange(N); P = np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
 gx, gy = grid_at(np, G, "gx", P) / 50, grid_at(np, G, "gy", P) / 50
 ex, ey = iso[0] * gx - iso[1] * gy, iso[0] * gy + iso[1] * gx          # down-slope and along-contour terms
+bump = lambda Q: np.exp(-((Q[:, None, :] - CF[None]) ** 2).sum(-1) / (2 * SIG ** 2))
+ex, ey = ex + bump(P) @ c[:K], ey + bump(P) @ c[K:2 * K]                 # bake the drift bumps in: the page only looks the force up
+# self-check: bilinear lookup of the baked grid vs the exact bump sum, at random points inside the grid
+Q = np.random.default_rng(0).uniform(-3000, 3000, (2000, 2)); fi = (Q - X0) / ST; i0 = np.floor(fi).astype(int); t = fi - i0
+bil = lambda A: sum(A.reshape(N, N)[i0[:, 1] + dj, i0[:, 0] + di] * (t[:, 0] if di else 1 - t[:, 0]) * (t[:, 1] if dj else 1 - t[:, 1]) for di in (0, 1) for dj in (0, 1))
+gq = lambda nm: grid_at(np, G, nm, Q) / 50
+exq = bump(Q) @ c[:K] + iso[0] * gq("gx") - iso[1] * gq("gy")
+print("baked grid vs exact force: median abs diff", round(float(np.median(np.abs(bil(np.round(100 * ex) / 100) - exq))), 4), "km/day^2; force median", round(float(np.median(np.abs(exq))), 3))
 sh = np.exp(-np.clip(grid_at(np, G, "hs", P), 0, None) / 500.0)
 r = lambda name, key="err_km": json.load(open(f"{src}/x_summary.json"))[name][key]
 m = json.load(open(out))
-m["ud"] = {"C": np.round(CF, 1).tolist(), "ax": np.round(c[:K], 5).tolist(), "ay": np.round(c[K:2 * K], 5).tolist(),
-           "Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K": K,
+m["ud"] = {"Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K": K,
            "dg": {"x0": X0, "step": ST, "n": N, "ex": np.round(100 * ex).astype(int).tolist(), "ey": np.round(100 * ey).astype(int).tolist(),
                   "sh": np.round(1000 * sh).astype(int).tolist()},              # ex, ey x100; sh x1000
            # land and ice shelves (ETOPO ice surface above sea level) on the 10 km grid, as a base64 bitmask, row-major from X0=-5000

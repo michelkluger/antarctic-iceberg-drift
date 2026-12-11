@@ -323,9 +323,7 @@ function landAt(x, y) {                  // land or ice shelf on the 10 km bathy
   const b = j * LM.n + i; return (LB[b >> 3] >> (7 - (b & 7))) & 1;
 }
 function udForce(x, y) {
-  let fx = dgAt(DG.ex, x, y, 0.01), fy = dgAt(DG.ey, x, y, 0.01);
-  for (let k = 0; k < U.C.length; k++) { const dx = x - U.C[k][0], dy = y - U.C[k][1], p = Math.exp(-(dx * dx + dy * dy) / (2 * U.sF * U.sF)); fx += p * U.ax[k]; fy += p * U.ay[k]; }
-  return [fx, fy];
+  return [dgAt(DG.ex, x, y, 0.01), dgAt(DG.ey, x, y, 0.01)];        // drift bumps + depth force, baked on the 30 km grid
 }
 function runSim(x0, y0) {
   if (landAt(x0, y0)) { $('simText').textContent = 'That is land or an ice shelf: drop the berg in the sea.'; return; }
