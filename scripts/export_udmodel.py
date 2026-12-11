@@ -1,29 +1,39 @@
-"""Forecast model for the map: underdamped SFI, model-free preset, all drift bumps, refit on every year 1978-2026
-(scripts/underdamped.py ... model-free noerr all). The test numbers come from the same setup trained on 1978-2013.
+"""Forecast model for the map: underdamped SFI (model-free preset) with the drift bumps plus two depth terms
+(flow along depth contours, extra friction in shallow water), refit on every year 1978-2026:
+    experiments.py out/forces ALL_combo win=ALL basis=bumps hf=400 isobath shalfric
+The test numbers come from the same setup trained on 1978-2017 and tested once on 2018-2026 (win=F).
 
-Adds "ud" (centres, drift coefficients, friction matrix, noise Cholesky) and "ud_val" (2014-2017 test, with the
-PASTIS and known-wind runs for comparison) to docs/forces/model.json; the page simulates
-dv = (F(x) + Gf v) dt + L dW, dx = v dt with it.
-Usage: export_udmodel.py out/forces docs/forces/model.json
+Adds "ud" and "ud_val" to docs/forces/model.json; the page simulates
+    dv = (F(x) + E(x) + Gf v + s(x) Sf v) dt + L dW,   dx = v dt
+F: bumps (C, ax, ay, sF); E: depth-contour force and s: shallow-water factor, both on a coarse grid (dg).
+Usage: export_udmodel.py out/forces docs/forces/model.json RAW_DIR
 """
-import json, sys
+import json, os, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bathy import grid_at
 
-src, out = sys.argv[1:3]
-f = np.load(f"{src}/fit_ud_all_noerr.npz")
-CF, c, D, sF = f["CF"], f["c"], f["D"], np.unique(f["sF"])
-assert len(sF) == 1, "the page assumes one bump width"
-K = len(CF)
-Gf = c[2 * K:2 * K + 4].reshape(2, 2)
+src, out, raw = sys.argv[1:4]
+f = np.load(f"{src}/exp_ALL_ALL_combo.npz")
+c, D, CF, SIG = f["c"], f["D"], f["CF"], float(f["SIG"])
+assert bool(f["ISO"]) and bool(f["SHF"]) and not bool(f["WIND"]) and not bool(f["DRAG"])
+K = len(CF); NF = 2 * K + 2
+iso, Gf, Sf = c[2 * K:2 * K + 2], c[NF:NF + 4].reshape(2, 2), c[NF + 4:NF + 8].reshape(2, 2)
 L = np.linalg.cholesky(2 * D + 1e-9 * np.eye(2))
-res = lambda name, key: json.load(open(f"{src}/underdamped_sel_{name}.json"))[key]
-k4 = "underdamped, start speed = mean of last 4 day(s)"
-full, pas = res("model-free_noerr", k4), res("constant-noise_pastis", k4)
-wind = res("model-free_wind_noerr", "underdamped, 4-day start speed, known wind")
+B = np.load(os.path.join(raw, "bathy", "depth_3031_10km.npz")); G = {k: B[k].astype(float) for k in B.files}
+X0, ST, N = -4500.0, 30.0, 301
+g = X0 + ST * np.arange(N); P = np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
+gx, gy = grid_at(np, G, "gx", P) / 50, grid_at(np, G, "gy", P) / 50
+ex, ey = iso[0] * gx - iso[1] * gy, iso[0] * gy + iso[1] * gx          # down-slope and along-contour terms
+sh = np.exp(-np.clip(grid_at(np, G, "hs", P), 0, None) / 500.0)
+r = lambda name, key="err_km": json.load(open(f"{src}/x_summary.json"))[name][key]
 m = json.load(open(out))
 m["ud"] = {"C": np.round(CF, 1).tolist(), "ax": np.round(c[:K], 5).tolist(), "ay": np.round(c[K:2 * K], 5).tolist(),
-           "Gf": Gf.tolist(), "L": L.tolist(), "sF": float(sF[0]), "K": K}
-m["ud_val"] = {"err": full["err_km"], "in90": full["in90"], "err_pastis": pas["err_km"], "in90_pastis": pas["in90"], "kept": 13,
-               "err_wind": wind["err_km"], "err_still": 93.0, "forecasts": 377, "bergs": 55}   # stays-put and counts: 2014-2017 screening
+           "Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K": K,
+           "dg": {"x0": X0, "step": ST, "n": N, "ex": np.round(100 * ex).astype(int).tolist(), "ey": np.round(100 * ey).astype(int).tolist(),
+                  "sh": np.round(1000 * sh).astype(int).tolist()}}              # ex, ey x100; sh x1000
+m["ud_val"] = {k: r(n, key) for k, (n, key) in {
+    "err": ("F_combo", "err_km"), "in90": ("F_combo", "in90"), "err_bumps": ("F_bumps", "err_km"), "err_wind": ("F_combo_wind", "err_km"),
+    "err_still": ("F_stays-put15", "err_km"), "forecasts": ("F_combo", "forecasts"), "bergs": ("F_combo", "bergs")}.items()}
 json.dump(m, open(out, "w"), separators=(",", ":"))
-print("wrote", out, K, "bumps, memory", (-1 / np.linalg.eigvals(Gf).real).round(1), "days", m["ud_val"])
+print("wrote", out, K, "bumps; along-contour", np.round(iso, 3), "; shallow friction", Sf.round(2).tolist(), m["ud_val"])
