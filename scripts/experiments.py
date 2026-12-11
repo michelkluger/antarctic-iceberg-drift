@@ -302,15 +302,15 @@ def simulate(i0, k, WM, n=NP):            # one forecast: n paths for 30 days fr
             return None                      # unstable model: counted as a 10,000 km miss below
     return x
 for WM in (WMODES if WIND else ["known"]):
-  err, d2, mus = [], [], []
+  err, d2, mus, cls = [], [], [], []
   for k, (i0, i1) in enumerate(S):
     x = simulate(i0, k, WM)
     if x is None:
-        err.append(1e4); d2.append(np.inf); mus.append(Xv[i0]); continue
+        err.append(1e4); d2.append(np.inf); mus.append(Xv[i0]); cls.append(np.full((NP, 2), 1e4, np.float32)); continue
     mu, C = x.mean(0), np.cov(x.T) + 1e-6 * np.eye(2); r = XE[k] - mu
-    err.append(np.hypot(*r)); d2.append(r @ np.linalg.solve(C, r)); mus.append(mu)
+    err.append(np.hypot(*r)); d2.append(r @ np.linalg.solve(C, r)); mus.append(mu); cls.append(x.astype(np.float32))
   err, d2 = np.array(err), np.array(d2)
-  np.savez(f"{SRC}/detail_x_{WIN}_{NAME}{'' if WM == 'known' else '_' + WM}.npz", err=err, d2=d2, x0=Xv[i0s], seg=seg[i0s], mu=np.array(mus), xe=XE)
+  np.savez(f"{SRC}/detail_x_{WIN}_{NAME}{'' if WM == 'known' else '_' + WM}.npz", err=err, d2=d2, x0=Xv[i0s], seg=seg[i0s], mu=np.array(mus), xe=XE, cl=np.array(cls))   # cl: the forecast clouds, for probabilistic scores
   print(f"wind {WM}: err {np.median(err):.1f} in90 {(d2 <= 4.605).mean():.1%}", flush=True)
 if "trainpred" in A:                         # SFI's 30-day mean forecast on training starts (in-sample), for a model of SFI's leftover error
     TS = [(a, end[(seg[a], day[a] + DAYS)]) for _, gg in fx[yv <= TRAIN_END].groupby("seg") for a in gg.index.values[::STEP] if (seg[a], day[a] + DAYS) in end]
