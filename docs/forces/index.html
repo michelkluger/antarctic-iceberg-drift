@@ -328,25 +328,30 @@ function udForce(x, y) {
 function runSim(x0, y0) {
   if (landAt(x0, y0)) { $('simText').textContent = 'That is land or an ice shelf: drop the berg in the sea.'; return; }
   if (!sample(x0, y0)) { $('simText').textContent = 'No data there: pick a spot with shading (where free-floating bergs were seen).'; return; }
-  DAYS = +$('dur').value; rngS = 12345; const P = [], h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L;
+  DAYS = +$('dur').value; rngS = 12345; const [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf;
   const F0 = udForce(x0, y0), s0 = dgAt(DG.sh, x0, y0, 0.001);   // start at the local steady velocity: (Gf + s Sf) v + F = 0
   const A0 = a + s0 * e, B0 = b + s0 * f, C0 = c + s0 * g, D0 = d + s0 * k, det = A0 * D0 - B0 * C0;
   const vx0 = -(D0 * F0[0] - B0 * F0[1]) / det, vy0 = -(-C0 * F0[0] + A0 * F0[1]) / det;
-  for (let p = 0; p < NP; p++) { const path = [[x0, y0]]; let x = x0, y = y0, vx = vx0, vy = vy0;
-    for (let dd = 0; dd < DAYS; dd++) {
+  sim = {P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), done: 0, C: [[x0, y0]], x0, y0, t0: performance.now(), fixed: null};
+  $('scrubRow').hidden = false; $('scrub').max = DAYS;
+  cancelAnimationFrame(anim); tick();
+}
+function advance(day) {                   // simulate only up to the day on screen: the work is spread over the animation, so a drop never freezes the page
+  const h = 1 / SUB, sh = Math.sqrt(h), [[a, b], [c, d]] = U.Gf, [[e, f], [g, k]] = U.Sf, [[l11], [l21, l22]] = U.L, P = sim.P;
+  for (; sim.done < Math.min(day, DAYS); sim.done++) {
+    const dd = sim.done;
+    for (let p = 0; p < NP; p++) { const path = P[p]; if (path.length !== dd + 1) continue;   // stopped earlier: left the data area
+      let [x, y] = path[dd], [vx, vy] = sim.V[p];
       for (let s = 0; s < SUB; s++) { const F = udForce(x, y), g1 = gauss(), g2 = gauss(), sw = dgAt(DG.sh, x, y, 0.001);
         const ax = F[0] + (a + sw * e) * vx + (b + sw * f) * vy, ay = F[1] + (c + sw * g) * vx + (d + sw * k) * vy;
         vx += ax * h + sh * l11 * g1; vy += ay * h + sh * (l21 * g1 + l22 * g2);
         const nx = x + vx * h, ny = y + vy * h;
         if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
-      if (!sample(x, y)) break;
-      path.push([x, y]); }
-    P.push(path); }
-  const C = [];
-  for (let dd = 0; dd <= DAYS; dd++) { const al = P.filter(q => q.length > dd); C.push(al.length >= 10 ? [al.reduce((s, q) => s + q[dd][0], 0) / al.length, al.reduce((s, q) => s + q[dd][1], 0) / al.length] : null); }
-  sim = {P, C, x0, y0, t0: performance.now(), fixed: null};
-  $('scrubRow').hidden = false; $('scrub').max = DAYS;
-  cancelAnimationFrame(anim); tick();
+      sim.V[p] = [vx, vy];
+      if (sample(x, y)) path.push([x, y]); }
+    const al = P.filter(q => q.length > dd + 1);
+    sim.C.push(al.length >= 10 ? [al.reduce((s, q) => s + q[dd + 1][0], 0) / al.length, al.reduce((s, q) => s + q[dd + 1][1], 0) / al.length] : null);
+  }
 }
 function stats(day) {
   const pts = sim.P.filter(p => p.length > day).map(p => p[day]);
@@ -362,7 +367,8 @@ function grayBase() {                      // faded map under a dropped berg, ma
 }
 const NDRAW = 50;                           // paths drawn as lines; all NP paths still give the dots and the numbers
 function pxPaths() {                        // pixel positions of the drawn paths, computed once per drop and size
-  if (!sim.px || sim.px.S !== S) sim.px = {S, P: sim.P.slice(0, NDRAW).map(p => p.map(q => toPx(...q)))};
+  if (!sim.px || sim.px.S !== S) sim.px = {S, P: sim.P.slice(0, NDRAW).map(() => [])};
+  sim.px.P.forEach((q, i) => { const p = sim.P[i]; for (let j = q.length; j < p.length; j++) q.push(toPx(...p[j])); });   // map only the new days
   return sim.px.P;
 }
 function draw() {
@@ -370,6 +376,7 @@ function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.drawImage(sim ? grayBase() : base, 0, 0, S, S);
   if (!sim) return;
   const day = sim.fixed ?? Math.min(DAYS, Math.floor((performance.now() - sim.t0) / Math.max(10, 3600 / DAYS)));
+  advance(day);
   $('scrub').value = day; $('scrubLbl').textContent = 'day ' + day + ' / ' + DAYS;
   const colAt = t => { t = Math.max(0, Math.min(1, t)) * (PLASMA.length - 1); const i = Math.min(PLASMA.length - 2, Math.floor(t)), f = t - i, a = hex(PLASMA[i]), b = hex(PLASMA[i + 1]);
     return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')'; };
