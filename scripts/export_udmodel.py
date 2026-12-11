@@ -1,6 +1,6 @@
 """Forecast model for the map: underdamped SFI (model-free preset) with the drift bumps plus two depth terms
 (flow along depth contours, extra friction in shallow water), refit on every year 1978-2026:
-    experiments.py out/forces ALL_combo win=ALL basis=bumps hf=400 isobath shalfric
+    experiments.py out/forces ALL_best200 win=ALL basis=bumps hf=200 isobath shalfric sisobath ridge=1 ridgeabs
 The test numbers come from the same setup trained on 1978-2017 and tested once on 2018-2026 (win=F).
 
 Adds "ud" and "ud_val" to docs/forces/model.json; the page simulates
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bathy import grid_at
 
 src, out, raw = sys.argv[1:4]
-f = np.load(f"{src}/exp_ALL_ALL_best.npz")   # experiments.py out/forces ALL_best win=ALL basis=bumps hf=400 isobath shalfric sisobath ridge=0.1 ridgeabs
+f = np.load(f"{src}/exp_ALL_ALL_best200.npz")   # 200 km bumps, ridge 1 (see docstring)
 c, D, CF, SIG = f["c"], f["D"], f["CF"], float(f["SIG"])
 assert bool(f["ISO"]) and bool(f["SHF"]) and bool(f["SISO"]) and not bool(f["WIND"]) and not bool(f["DRAG"])
 SO = int(f["SISO_OFF"]); S3 = c[SO:SO + 6].reshape(3, 2)     # extra along-contour / down-slope force in MAM, JJA, SON (DJF is the base)
@@ -37,7 +37,7 @@ print("baked grid vs exact force: median abs diff", round(float(np.median(np.abs
 sh = np.exp(-np.clip(grid_at(np, G, "hs", P), 0, None) / 500.0)
 def fin(name):                                # final test 2018-2026, all 30-day ends (grounded or not); see experiments.py allends
     z = np.load(f"{src}/detail_x_{name}.npz", allow_pickle=True); return z
-B_, P_, S_ = fin("F_F_ae_best"), fin("F_F_ae_combo"), fin("F_stays-put15_ae")
+B_, P_, S_ = fin("F_F_ae_hf200_r1"), fin("F_F_ae_best"), fin("F_stays-put15_ae")
 m = json.load(open(out))
 m["ud"] = {"S3": np.round(S3, 4).tolist(), "Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K": K,
            "dg": {"x0": X0, "step": ST, "n": N, "ex": np.round(100 * ex).astype(int).tolist(), "ey": np.round(100 * ey).astype(int).tolist(),

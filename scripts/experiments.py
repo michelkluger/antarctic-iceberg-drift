@@ -25,7 +25,7 @@ FD = int(A.get("fourierdepth", 0))                      # yearly Fourier modes (
 SISO, WSH = ("sisobath" in A), ("windshallow" in A)     # seasonal factors on the two depth-contour terms; wind x shallow-water factor
 STRIDE = int(A["stride"]) if "stride" in A else None    # SFI stride: use every n-th day (tests the daily-sampling limit)
 NOISE, DSCALE = A.get("noise", "gauss"), float(A.get("dscale", 1.0))   # forecast noise: gauss or tN (Student t, N dof, same variance)
-WMODES = A.get("wmodes", "known").split(",")            # forecast winds: known (real), persist (day-0 wind kept), clim (monthly mean)
+WMODES = A.get("wmodes", "known").split(",")            # forecast winds: known (real), persist (day-0 wind kept), clim (monthly mean), lead7 (real 7 days, then clim)
 assert not WSH or WIND, "windshallow needs wind"
 assert not SISO or ISO, "sisobath needs isobath"
 # sprofile: seasonal corrections (Mar-May, Jun-Aug, Sep-Nov vs Dec-Feb) on a small ring profile only (radial + along-ring flow vs distance from the pole)
@@ -43,7 +43,8 @@ yr = lambda d: (pd.Timestamp("1976-01-01") + pd.to_timedelta(d, "D")).dt.year.va
 keep = ~allfx.grounded.values
 if DEEP:                                   # "grounded" (slow) but in water too deep for a giant berg's keel: it is floating
     keep |= grid_at(np, GRID, "h", allfx[["x", "y"]].values) > DEEP
-tr = allfx[keep & (yr(allfx.day) <= TRAIN_END)].copy()
+TRAINFROM, BANDED = int(A.get("trainfrom", 0)), ("banded" in A)   # trainfrom: first training year (small-data tests); banded: SFI-private joint fit infer()
+tr = allfx[keep & (yr(allfx.day) <= TRAIN_END) & (yr(allfx.day) >= TRAINFROM)].copy()
 fx = allfx[~allfx.grounded.values].reset_index(drop=True)            # validation starts: the usual moving positions
 season = lambda d: np.stack([f((h + 1) * OMEGA * np.asarray(d, float)) for h in range(H) for f in (np.cos, np.sin)], -1)
 EX = {}
@@ -171,7 +172,10 @@ else:
     coll = collection(tr, extra_cols=EX or None)
 inf = UnderdampedLangevinInference(coll, max_memory_gb=MEM)
 inf.compute_diffusion_constant()
-inf.infer_force_linear(basis, preset=PRESET, **({} if ERR else {"errors": False}), **({"stride": STRIDE} if STRIDE else {}))
+if BANDED:
+    inf.infer(basis, D="constant", Lambda="fit")
+else:
+    inf.infer_force_linear(basis, preset=PRESET, **({} if ERR else {"errors": False}), **({"stride": STRIDE} if STRIDE else {}))
 c = np.asarray(inf.force_coefficients, float); se = np.full(NT, np.nan)
 if ERR:
     inf.compute_force_error(); se = np.asarray(inf.force_coefficients_stderr, float).reshape(-1)
@@ -269,41 +273,52 @@ def v0(i, n=4):
         st.append(Xv[j] - Xv[j - 1]); j -= 1
     return np.mean(st, 0) if st else np.zeros(2)
 L = np.linalg.cholesky(2 * DSCALE * D + 1e-9 * np.eye(2)); hh = 1.0 / SUB
-if WIND and "clim" in WMODES:
+if WIND and ("clim" in WMODES or "lead7" in WMODES):
     wind.climatology(TRAIN_END)
 def draw(rng, shape):
     if NOISE.startswith("t"):
         nu = float(NOISE[1:]); return rng.standard_t(nu, shape) * np.sqrt((nu - 2) / nu)
     return rng.standard_normal(shape)
 i0s = np.array([a for a, _ in S])
-for WM in (WMODES if WIND else ["known"]):
-  err, d2 = [], []
-  for k, (i0, i1) in enumerate(S):
+def simulate(i0, k, WM, n=NP):            # one forecast: n paths for 30 days from start i0; None if the model blew up
     rng = np.random.default_rng(1000 + k)    # same noise per forecast in every run: paired comparisons
-    x = np.repeat(Xv[i0][None], NP, 0).astype(float); v = np.repeat(v0(i0)[None], NP, 0)
-    rg = np.random.default_rng(5000 + k); stuck = np.zeros(NP, bool)   # separate stream: the drift noise stays paired with other runs
+    x = np.repeat(Xv[i0][None], n, 0).astype(float); v = np.repeat(v0(i0)[None], n, 0)
+    rg = np.random.default_rng(5000 + k); stuck = np.zeros(n, bool)   # separate stream: the drift noise stays paired with other runs
     for st in range(DAYS * SUB):
         t = day[i0] + st * hh
         w = None
         if WIND:
-            if WM == "known": w = wind.at(x[:, 0], x[:, 1], np.full(NP, day[i0] + st // SUB))
-            elif WM == "persist": w = wind.at(x[:, 0], x[:, 1], np.full(NP, day[i0]))
-            else: w = wind.clim_at(x[:, 0], x[:, 1], np.full(NP, day[i0] + st // SUB))
+            if WM == "known": w = wind.at(x[:, 0], x[:, 1], np.full(n, day[i0] + st // SUB))
+            elif WM == "persist": w = wind.at(x[:, 0], x[:, 1], np.full(n, day[i0]))
+            elif WM == "lead7" and st // SUB < 7: w = wind.at(x[:, 0], x[:, 1], np.full(n, day[i0] + st // SUB))   # weather-forecast range: real wind, then the monthly mean
+            else: w = wind.clim_at(x[:, 0], x[:, 1], np.full(n, day[i0] + st // SUB))
         v = v + force(x, v, t, w) * hh + np.sqrt(hh) * draw(rng, x.shape) @ L.T
         if GROUND: v[stuck] = 0.0
         x = x + v * hh
         if GROUND and st % SUB == SUB - 1 and np.isfinite(x).all():
-            q = np.digitize(grid_at(np, GRID, "hs", x), E_G); u = rg.random(NP)
+            q = np.digitize(grid_at(np, GRID, "hs", x), E_G); u = rg.random(n)
             stuck = np.where(stuck, u >= PF[q], u < PG[q])
         if not np.isfinite(x).all():
-            break                            # unstable model: counted as a 10,000 km miss below
-    if not np.isfinite(x).all():
-        err.append(1e4); d2.append(np.inf); continue
+            return None                      # unstable model: counted as a 10,000 km miss below
+    return x
+for WM in (WMODES if WIND else ["known"]):
+  err, d2, mus = [], [], []
+  for k, (i0, i1) in enumerate(S):
+    x = simulate(i0, k, WM)
+    if x is None:
+        err.append(1e4); d2.append(np.inf); mus.append(Xv[i0]); continue
     mu, C = x.mean(0), np.cov(x.T) + 1e-6 * np.eye(2); r = XE[k] - mu
-    err.append(np.hypot(*r)); d2.append(r @ np.linalg.solve(C, r))
+    err.append(np.hypot(*r)); d2.append(r @ np.linalg.solve(C, r)); mus.append(mu)
   err, d2 = np.array(err), np.array(d2)
-  np.savez(f"{SRC}/detail_x_{WIN}_{NAME}{'' if WM == 'known' else '_' + WM}.npz", err=err, d2=d2, x0=Xv[i0s], seg=seg[i0s])
+  np.savez(f"{SRC}/detail_x_{WIN}_{NAME}{'' if WM == 'known' else '_' + WM}.npz", err=err, d2=d2, x0=Xv[i0s], seg=seg[i0s], mu=np.array(mus), xe=XE)
   print(f"wind {WM}: err {np.median(err):.1f} in90 {(d2 <= 4.605).mean():.1%}", flush=True)
+if "trainpred" in A:                         # SFI's 30-day mean forecast on training starts (in-sample), for a model of SFI's leftover error
+    TS = [(a, end[(seg[a], day[a] + DAYS)]) for _, gg in fx[yv <= TRAIN_END].groupby("seg") for a in gg.index.values[::STEP] if (seg[a], day[a] + DAYS) in end]
+    tm = []
+    for k, (a, b) in enumerate(TS):
+        x = simulate(a, 100000 + k, "known", n=100); tm.append(x.mean(0) if x is not None else Xv[a])
+    np.savez(f"{SRC}/trainpred_{WIN}_{NAME}.npz", a=np.array([p[0] for p in TS]), xe=allfx[["x", "y"]].values[[p[1] for p in TS]], mu=np.array(tm), seg=seg[[p[0] for p in TS]])
+    print(f"train predictions: {len(TS)} starts", flush=True)
 still = f"{SRC}/detail_x_{WIN}_stays-put{STEP}{'_ae' if ALLENDS else ''}.npz"
 if True:
     e0 = np.array([np.hypot(*(XE[k] - Xv[a])) for k, (a, b) in enumerate(S)]); np.savez(still, err=e0, d2=np.full(len(S), np.inf), x0=Xv[i0s], seg=seg[i0s])
