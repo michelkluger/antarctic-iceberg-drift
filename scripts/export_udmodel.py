@@ -44,5 +44,6 @@ m["ud"] = {"Gf": Gf.tolist(), "Sf": Sf.tolist(), "L": L.tolist(), "sF": SIG, "K"
 m["ud_val"] = {k: r(n, key) for k, (n, key) in {
     "err": ("F_combo", "err_km"), "in90": ("F_combo", "in90"), "err_bumps": ("F_bumps", "err_km"), "err_wind": ("F_combo_wind", "err_km"),
     "err_still": ("F_stays-put15", "err_km"), "forecasts": ("F_combo", "forecasts"), "bergs": ("F_combo", "bergs")}.items()}
+m["ud"]["gr"] = json.load(open(f"{src}/grounding_rates.json"))     # daily ground / break-free chances by depth (grounding_rates.py)
 json.dump(m, open(out, "w"), separators=(",", ":"))
 print("wrote", out, K, "bumps; along-contour", np.round(iso, 3), "; shallow friction", Sf.round(2).tolist(), m["ud_val"])
