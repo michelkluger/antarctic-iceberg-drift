@@ -1,0 +1,38 @@
+/* Two type sizes on the HUD (headline, everything else); boards scale with the camera. Ice blue = icebergs and SFI, orange = the real answer, trees and drifters. */
+:root{--ink:#0B1B2E;--sea:#14304C;--land:#2A4560;--fg:#EEF3F7;--fg2:#B9CBD8;--muted:#7F93A6;--ice:#7FD3F0;--ice2:#2B7FB0;--or:#F4A261;--or2:#E07A2E;--pur:#C9B6F2;--cam:cubic-bezier(.65,0,.25,1)}
+*{margin:0;box-sizing:border-box}
+html,body{height:100%;background:#071321;color:var(--fg);font-family:'Inter',Arial,sans-serif;overflow:hidden}
+.viewport{position:fixed;inset:0;overflow:hidden}
+.stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;background:var(--ink);transform-origin:center;cursor:pointer}
+.world{position:absolute;left:0;top:0;width:5200px;height:4300px;transform-origin:0 0;transition:transform 1.9s var(--cam)}
+.still .world,.still *{transition:none!important;animation:none!important}
+#map{position:absolute;left:0;top:0}
+[data-v]{opacity:0;transition:opacity .9s ease}
+[data-v].on{opacity:1}[data-v].dim{opacity:.35}[data-v].faint{opacity:.16}
+.draw{stroke-dasharray:1 1;stroke-dashoffset:1;transition:stroke-dashoffset 4.5s cubic-bezier(.3,.2,.2,1)}
+.on .draw,.dim .draw,.faint .draw,.draw.go{stroke-dashoffset:0}
+.board{position:absolute;opacity:0;transition:opacity 1s ease}
+.board.on{opacity:1}.board.dim{opacity:.3}
+.board h2{font-family:'Space Grotesk',Arial,sans-serif;font-size:66px;line-height:1.05;font-weight:700;letter-spacing:-.01em;margin-bottom:22px}
+.board .k{font-family:'Space Grotesk',Arial,sans-serif;font-size:30px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ice);margin-bottom:14px}
+.board p,.board li{font-size:34px;line-height:1.3;color:var(--fg2)}
+.board .num{font-family:'Space Grotesk',Arial,sans-serif;font-weight:700;font-size:96px;line-height:1}
+.rowin{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;transition-delay:var(--d,0s)}
+.on .rowin,.dim .rowin{opacity:1;transform:none}
+.barx{transform-origin:left center;transform:scaleX(0);transition:transform 1s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+.on .barx,.dim .barx{transform:none}
+.bary{transform-box:fill-box;transform-origin:center bottom;transform:scaleY(0);transition:transform 1s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+.on .bary,.dim .bary{transform:none}
+.sub-on{opacity:0;transition:opacity .8s ease .3s}.sub-on.on{opacity:1}
+.hud{position:absolute;inset:0;pointer-events:none}
+.bar{position:absolute;left:0;top:0;right:0;height:5px;background:#ffffff10}.bar i{display:block;height:100%;width:0;background:var(--ice);transition:width .6s ease}
+.kicker{position:absolute;left:96px;top:72px;font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ice);text-shadow:0 0 18px #071321,0 0 6px #071321}
+.caption{position:absolute;left:96px;bottom:84px;width:1180px}
+.caption h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:58px;line-height:1.08;font-weight:700;letter-spacing:-.01em;text-shadow:0 0 30px #071321,0 0 12px #071321,0 0 4px #071321}
+.caption p{margin-top:16px;font-size:28px;line-height:1.4;color:var(--fg2);text-shadow:0 0 22px #071321,0 0 10px #071321,0 0 4px #071321}
+.caption.fade h1,.caption.fade p{opacity:0;transform:translateY(10px)}
+.caption h1,.caption p{transition:opacity .6s ease,transform .6s ease}
+.cite{position:absolute;right:72px;bottom:40px;width:900px;text-align:right;font-size:20px;color:var(--muted);text-shadow:0 0 10px #071321}
+.notes{position:absolute;right:48px;top:48px;width:620px;padding:24px 28px;border-radius:16px;background:#0B1B2Ef0;border:1px solid #2A4560;font-size:22px;line-height:1.45;color:var(--fg2);display:none}
+.shownotes .notes{display:block}
+.fa{opacity:0;transition:opacity .6s ease}.on .fa,.dim .fa,.faint .fa{opacity:1}

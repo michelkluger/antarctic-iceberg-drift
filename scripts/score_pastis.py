@@ -21,9 +21,11 @@ G = c[2 * K:].reshape(2, 2)
 print("friction matrix (1/day):", G.round(3).tolist(), "-> memory", (-1 / np.real(np.linalg.eigvals(G))).round(1).tolist(), "days", flush=True)
 np.savez(f"{SRC}/fit_ud_upto2013{TAG}.npz", CF=CF, c=c, D=D, sF=SIG)
 
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from drift_grid import DriftGrid
+drift = DriftGrid(CF, SIG, c[:K], c[K:2 * K])
 def force(x, v):
-    phi = np.exp(-((x[:, None, :] - CF[None]) ** 2).sum(-1) / (2 * SIG ** 2))
-    return np.stack([phi @ c[:K], phi @ c[K:2 * K]], -1) + v @ G.T
+    return drift(x) + v @ G.T
 
 X = fx[["x", "y"]].values; seg, day = fx.seg.values, fx.day.values
 def starts(mask):                      # same starts as spread_experiments.py

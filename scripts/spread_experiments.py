@@ -8,18 +8,29 @@ import glob, json, os, sys, zlib
 import numpy as np, pandas as pd
 from pyproj import Transformer
 from export_forces import Model
+from wind import Wind
 
 SRC, RAW = sys.argv[1], sys.argv[2]
 ONLY = sys.argv[3:]
+TIME = "time" in ONLY                         # time split: train on 1978-2017, forecast 2018-2026
+MODERN = "modern" in ONLY                     # train on QuikSCAT + ASCAT only (older tracks look smoothed)
+NOISE = "noise" in ONLY                       # model ~3 km position error separately from real pushes
+SEL = "sel" in ONLY                           # model choice: train 1978-2013, score 2014-2017; 2018+ stays untouched
+FIT = next((o.split("=", 1)[1] for o in ONLY if o.startswith("fit=")), "upto2013" if SEL else None)
+ONLY = [o for o in ONLY if o not in ("time", "modern", "noise", "sel") and not o.startswith("fit=")]
+SUF = ("_time" + ("_modern" if MODERN else "") + ("_noise" if NOISE else "")) if TIME else (f"_sel_{FIT}" + ("_noise" if NOISE else "")) if SEL else ""
 DAYS, NP, KM_PER_MS = 30, 300, 86.4          # m/s -> km/day
 rng0 = np.random.default_rng(0)
 held = lambda s: zlib.crc32(s.encode()) % 5 == 0
 to_ll = Transformer.from_crs(3031, 4326, always_xy=True)
 
-m = Model(f"{SRC}/fit_holdout.npz")          # trained without held-out bergs
+m = Model(f"{SRC}/fit_{FIT}.npz" if FIT else f"{SRC}/fit_modern2017.npz" if MODERN else f"{SRC}/fit_upto2017.npz" if TIME else f"{SRC}/fit_holdout.npz")   # trained without held-out data
 fx = pd.read_parquet(f"{SRC}/fixes.parquet")
 fx = fx[~fx.grounded].sort_values(["seg", "day"]).reset_index(drop=True)
-fx["held"] = fx.name.map(held)
+year = (pd.Timestamp("1976-01-01") + pd.to_timedelta(fx.day, "D")).dt.year
+fx["held"] = year.between(2014, 2017).values if SEL else (year >= 2018).values if TIME else fx.name.map(held)
+fx["train"] = ~np.asarray(fx.held, bool) & (fx.sensor.isin(["qscat", "ascat"]).values if MODERN else True) & ((year <= 2013).values if SEL else True)
+new_berg = fx.name.map(fx[year <= (2013 if SEL else 2017)].groupby("name").size()).isna().values   # never seen before the test years
 
 # ---------- covariates at fixes (optional: present only if downloaded)
 def berg_size(fx):
@@ -40,61 +51,11 @@ def berg_size(fx):
         out[g.index] = L
     return out
 
-class Wind:
-    def __init__(self):
-        fs = sorted(glob.glob(f"{RAW}/wind/ncep_*.npz"))
-        self.ok = len(fs) > 0
-        if not self.ok:
-            return
-        zs = [np.load(f) for f in fs]
-        self.lat, self.lon = zs[0]["lat"], zs[0]["lon"]
-        self.day = np.concatenate([z["day"] for z in zs])
-        self.u = np.concatenate([z["u"] for z in zs]); self.v = np.concatenate([z["v"] for z in zs])
-        self.d0 = self.day[0]
-    def at(self, x, y, day):
-        """Wind (km/day) in EPSG:3031 x/y at positions (km) and integer days."""
-        lon, lat = to_ll.transform(x * 1000, y * 1000)
-        ti = np.clip(np.asarray(day) - self.d0, 0, len(self.day) - 1).astype(int)
-        la = np.interp(lat, self.lat[::-1], np.arange(len(self.lat))[::-1])       # lat descending in NCEP
-        lo = (np.asarray(lon) % 360) / (self.lon[1] - self.lon[0])
-        i0, j0 = np.floor(la).astype(int), np.floor(lo).astype(int); a, b = la - i0, lo - j0
-        i1, j1 = np.minimum(i0 + 1, len(self.lat) - 1), (j0 + 1) % len(self.lon)
-        def bil(F):
-            return ((1 - a) * (1 - b) * F[ti, i0, j0] + (1 - a) * b * F[ti, i0, j1] + a * (1 - b) * F[ti, i1, j0] + a * b * F[ti, i1, j1])
-        u, v = bil(self.u), bil(self.v)
-        r = np.radians(lon)
-        return np.stack([u * np.cos(r) + v * np.sin(r), -u * np.sin(r) + v * np.cos(r)], -1) * KM_PER_MS
+from seaice import Ice as _Ice
+Ice = lambda: _Ice(RAW)
 
-class Ice:
-    def __init__(self):
-        import netCDF4
-        fs = sorted(glob.glob(f"{RAW}/seaice/sic_*.nc"))
-        self.ok = len(fs) > 0
-        if not self.ok:
-            return
-        cs, ms = [], []
-        for f in fs:
-            d = netCDF4.Dataset(f)
-            c = np.asarray(d["cdr_seaice_conc_monthly"][:], dtype=np.float32)
-            c[(c < 0) | (c > 1)] = np.nan
-            t = netCDF4.num2date(d["time"][:], d["time"].units)
-            cs.append(c); ms += [x.year * 12 + x.month - 1 for x in t]
-            self.xg, self.yg = np.asarray(d["xgrid"][:]) / 1000, np.asarray(d["ygrid"][:]) / 1000
-        self.c, self.month = np.concatenate(cs), np.array(ms)
-        clim = np.stack([np.nanmean(self.c[self.month % 12 == k], 0) for k in range(12)])
-        self.clim = clim
-    def at(self, x, y, day, clim=False):
-        dt = pd.Timestamp("1976-01-01") + pd.to_timedelta(np.atleast_1d(day), "D")
-        mo = (dt.year * 12 + dt.month - 1).values
-        xi = np.clip(np.round((x - self.xg[0]) / (self.xg[1] - self.xg[0])).astype(int), 0, len(self.xg) - 1)
-        yi = np.clip(np.round((y - self.yg[0]) / (self.yg[1] - self.yg[0])).astype(int), 0, len(self.yg) - 1)
-        k = np.searchsorted(self.month, mo); k = np.clip(k, 0, len(self.month) - 1)
-        have = self.month[k] == mo
-        val = np.where(have & (not clim), self.c[k, yi, xi], self.clim[mo % 12, yi, xi])
-        return np.nan_to_num(val, nan=0.0)
-
-want = lambda e: not ONLY or any(o.startswith(e) or o[0] in "78" for o in ONLY)
-wind = Wind() if want("4") else type("W", (), {"ok": False})()
+want = lambda e: not ONLY or any(o.startswith(e) or o[0] in "789" for o in ONLY)
+wind = Wind(RAW) if want("4") else type("W", (), {"ok": False})()
 ice = Ice() if want("3") else type("I", (), {"ok": False})()
 fx["L"] = berg_size(fx)
 print(f"covariates: wind {'yes' if wind.ok else 'no'}, ice {'yes' if ice.ok else 'no'}, size known for {np.isfinite(fx.L).mean():.0%} of fixes", flush=True)
@@ -104,7 +65,7 @@ X = fx[["x", "y"]].values
 nxt = (fx.seg.values[1:] == fx.seg.values[:-1]) & (np.diff(fx.day.values) == 1)
 i1 = np.flatnonzero(nxt)
 R = X[i1 + 1] - X[i1] - m.drift(X[i1])
-tr = ~fx.held.values[i1]
+tr = fx.train.values[i1]
 step = pd.DataFrame({"i": i1, "rx": R[:, 0], "ry": R[:, 1], "train": tr})
 D_at = m.spread(X[i1])
 if wind.ok:
@@ -127,6 +88,15 @@ def ar_fit(df, cols=("rx", "ry")):
     var = (r ** 2).sum(1).mean() / 2
     c1 = (r[1:] * r[:-1]).sum(1)[cont1[1:]].mean() / 2 / var
     c2 = (r[2:] * r[:-2]).sum(1)[cont2[2:]].mean() / 2 / var
+    if NOISE:   # residual = AR(1) push + white push + (e[t+1] - e[t]); the noise only hits lags 0 and 1
+        cont3 = np.r_[False, False, False, ii[3:] == ii[:-3] + 3]
+        c3 = (r[3:] * r[:-3]).sum(1)[cont3[3:]].mean() / 2 / var
+        rho = float(np.clip(c3 / c2, 0.05, 0.99)) if c2 > 0 else 0.5
+        Vu = c2 * var / rho ** 2
+        s2e = max(0.0, Vu * rho - c1 * var)
+        Vp = max(var - 2 * s2e, 1e-6)
+        return dict(var=float(Vp), c1=float(c1), c2=float(c2), c3=float(c3), rho=rho, a=float(min(Vu, Vp) / Vp),
+                    sigma2=float(s2e), n=int(len(df)))
     rho = float(np.clip(c2 / c1, 0.0, 0.99)) if c1 > 0 else 0.0
     a = float(np.clip(c1 / rho, 0, 1)) if rho > 0 else 0.0
     return dict(var=float(var), c1=float(c1), c2=float(c2), rho=rho, a=a, n=int(len(df)))
@@ -177,9 +147,13 @@ def starts(mask):
                 out.append((idx[i], idx[j], prev))
     return out
 S_held = starts(fx.held.values)
-S_train = starts(~fx.held.values)
+S_train = starts(fx.train.values)
 S_train = [S_train[k] for k in rng0.choice(len(S_train), min(500, len(S_train)), replace=False)]
-print(f"starts: held {len(S_held)}, train sample {len(S_train)}", flush=True)
+print(f"starts: held {len(S_held)} ({fx.name.values[[s[0] for s in S_held]].tolist().__len__()} forecasts, {len(set(fx.name.values[[s[0] for s in S_held]]))} bergs), train sample {len(S_train)}", flush=True)
+stay = np.median([np.hypot(*(X[j] - X[i])) for i, j, _ in S_held])
+print(f"stays-put guess: {stay:.1f} km", flush=True)
+S_new = [s for s in S_held if new_berg[s[0]]]
+print(f"held forecasts on bergs first seen after 2017: {len(S_new)} ({len(set(fx.name.values[[s[0] for s in S_new]]))} bergs)", flush=True)
 
 # ---------- simulator
 def sim(i0, prev, cfg, rng):
@@ -272,7 +246,7 @@ for name in [n for n in list(results) if n.startswith(("0", "1b", "4", "7"))]:
 
 # ================= round 2: map-able models (no wind needed), seasonal drift, damped start velocity
 if any(o.startswith("8") for o in ONLY):
-    SEAS = {s: Model(f"{SRC}/fit_holdout_{s}.npz") for s in ["DJF", "MAM", "JJA", "SON"]}
+    SEAS = {s: Model(f"{SRC}/fit_{s}+upto2013.npz" if SEL else f"{SRC}/fit_holdout_{s}.npz") for s in ["DJF", "MAM", "JJA", "SON"]}
     M2S = np.array(["DJF", "DJF", "MAM", "MAM", "MAM", "JJA", "JJA", "JJA", "SON", "SON", "SON", "DJF"])
     season_of = lambda day: M2S[(pd.Timestamp("1976-01-01") + pd.to_timedelta(np.atleast_1d(day), "D")).month.values - 1]
     def drift_at(x, day, seasonal):
@@ -296,9 +270,14 @@ if any(o.startswith("8") for o in ONLY):
         base = ar_fit(t_)
         ig = [g for _, _, g in grouped("sic", ice_edges, t_)]
         sg = [g["var"] / base["var"] for _, _, g in grouped("L", size_edges, t_[np.isfinite(t_.L)])]
-        return dict(A=Aw, ice=ig, size=sg, base=base)
+        r = t_[["rx", "ry"]].values; kurt = float((r ** 4).mean() / (r ** 2).mean() ** 2 - 3)
+        nu = float(np.clip(4 + 6 / kurt, 4.5, 30)) if kurt > 0 else 30.0     # Student-t with the residuals' excess kurtosis
+        print(f"   residual excess kurtosis {kurt:.1f} -> t dof {nu:.1f}", flush=True)
+        return dict(A=Aw, ice=ig, size=sg, base=base, nu=nu)
     def sim2(i0, prev, P, cfg, rng):
         x = np.repeat(X[i0][None], NP, 0).astype(float); d0 = fx.day.values[i0]
+        se = np.sqrt(P["base"].get("sigma2", 0.0))      # position error of a single fix (0 unless NOISE)
+        x = x + se * rng.standard_normal(x.shape)       # the true start is uncertain by it
         Lq = fx.L.values[i0]; Lq = Lq if np.isfinite(Lq) else np.nanmedian(trs.L)
         f = P["size"][int(np.digitize(Lq, size_edges[1:-1]))]
         u = np.zeros_like(x)
@@ -308,7 +287,12 @@ if any(o.startswith("8") for o in ONLY):
                 r0 = r0 - P["A"] @ wind.at(X[prev][None, 0], X[prev][None, 1], [d0 - 1])[0]
             sic0 = ice.at(X[i0][None, 0], X[i0][None, 1], [d0], clim=cfg.get("clim", True))
             a0 = P["ice"][int(np.digitize(sic0, ice_edges[1:-1])[0])]["a"]
-            u[:] = a0 * r0 if cfg["u0"] == "damped" else r0          # damped: expected persistent part given a noisy reading
+            if cfg["u0"] == "filt":                                  # mean residual over up to 4 earlier days: position noise telescopes out
+                rs, j = [], i0
+                while len(rs) < 4 and j - 1 >= 0 and fx.seg.values[j - 1] == fx.seg.values[i0] and fx.day.values[j - 1] == fx.day.values[j] - 1:
+                    rs.append(X[j] - X[j - 1] - drift_at(X[j - 1][None], fx.day.values[j - 1], cfg.get("season"))[0]); j -= 1
+                r0 = np.mean(rs, 0)
+            u[:] = a0 * r0 if cfg["u0"] in ("damped", "filt") else r0          # damped: expected persistent part given a noisy reading
         for t in range(DAYS):
             mu = drift_at(x, d0 + t, cfg.get("season"))
             if P["A"] is not None:
@@ -317,9 +301,10 @@ if any(o.startswith("8") for o in ONLY):
             k = np.digitize(s, ice_edges[1:-1])
             rho = np.array([P["ice"][j]["rho"] for j in range(3)])[k]; a = np.array([P["ice"][j]["a"] for j in range(3)])[k]
             s2 = np.array([P["ice"][j]["var"] for j in range(3)])[k] * f * cfg.get("k", 1.0)
-            u = rho[:, None] * u + np.sqrt(a * s2 * (1 - rho ** 2))[:, None] * rng.standard_normal(x.shape)
-            x = x + mu + u + np.sqrt((1 - a) * s2)[:, None] * rng.standard_normal(x.shape)
-        return x
+            z = (lambda: rng.standard_t(P["nu"], x.shape) / np.sqrt(P["nu"] / (P["nu"] - 2))) if cfg.get("heavy") else (lambda: rng.standard_normal(x.shape))
+            u = rho[:, None] * u + np.sqrt(a * s2 * (1 - rho ** 2))[:, None] * z()
+            x = x + mu + u + np.sqrt((1 - a) * s2)[:, None] * z()
+        return x + se * rng.standard_normal(x.shape)     # and so is the fix we compare against
     def score2(S, P, cfg, seed=1):
         rng = np.random.default_rng(seed); err, d2 = [], []
         for i0, i1_, prev in S:
@@ -333,20 +318,59 @@ if any(o.startswith("8") for o in ONLY):
         "8b + seasonal drift": (True, False, {"clim": True, "season": True}),
         "8c + seasonal drift + damped start velocity": (True, False, {"clim": True, "season": True, "u0": "damped"}),
         "8d 8c + known winds (hindcast)": (True, True, {"clim": False, "season": True, "u0": "damped"}),
+        "8e 8a + filtered start speed (4-day mean)": (False, False, {"clim": True, "u0": "filt"}),
+        "8f 8a + heavy-tailed pushes (Student-t)": (False, False, {"clim": True, "heavy": True}),
     }
     best = {}
     R2 = {n: v for n, v in R2.items() if any(n.startswith(o) for o in ONLY)}
     for name, (seasonal, use_wind, cfg) in R2.items():
         P = build(seasonal, use_wind)
+        print("base:", json.dumps({k: round(v, 3) for k, v in P["base"].items()}), flush=True)
         s, _ = score2(S_held, P, cfg)
         _, d2t = score2(S_train, P, cfg); k = float(np.quantile(d2t, 0.9) / 4.605)
         sc, _ = score2(S_held, P, dict(cfg, k=k))
         results[name] = s; results[name + f" calibrated k={k:.2f}"] = sc
+        if TIME and S_new:
+            sn, _ = score2(S_new, P, cfg); results[name + " new bergs only"] = sn
+            print(f"   new bergs only: err {sn['err_km']:6.1f}  in50 {sn['in50']:.0%}  in90 {sn['in90']:.0%}; stays-put {np.median([np.hypot(*(X[j] - X[i])) for i, j, _ in S_new]):.1f} km", flush=True)
         print(f"{name:46s} err {s['err_km']:6.1f}  in50 {s['in50']:.0%}  in90 {s['in90']:.0%} | calibrated k={k:.2f}: err {sc['err_km']:6.1f}  in50 {sc['in50']:.0%}  in90 {sc['in90']:.0%}", flush=True)
         best[name] = dict(P=P, k=k, cfg=cfg)
     # parameters of the map model (8c without held-out: refit on all bergs is not needed, the classes are robust)
     Pm = next(iter(best.values()))   # the first model run is the map model (run with: 8a)
-    json.dump({"ice_edges": ice_edges.tolist(), "size_edges_km": size_edges.tolist(), "k": Pm["k"],
+    if not (TIME or SEL): json.dump({"ice_edges": ice_edges.tolist(), "size_edges_km": size_edges.tolist(), "k": Pm["k"],
                "ice": [{kk: g[kk] for kk in ("rho", "a", "var")} for g in Pm["P"]["ice"]], "size_factor": Pm["P"]["size"]},
               open(f"{SRC}/map_model.json", "w"), indent=1)
-json.dump(results, open(f"{SRC}/spread_experiments.json", "w"), indent=1)
+# ================= physics baseline: Wagner, Dell & Eisenman (2017, JPO), Eqs. 6-9, arXiv:1610.06403
+if any(o.startswith("9") for o in ONLY):
+    from currents import Currents
+    cur = Currents(RAW)
+    RA, RW, RI, CA, CW, OMEGA = 1.2, 1027.0, 850.0, 0.9, 1.3, 7.2921e-5
+    GAM = np.sqrt(RA * (RW - RI) / (RW * RI) * CA / CW)                  # Eq. 7
+    def wagner(x, day, L_km, use_wind=True):
+        vw = cur.at(x[:, 0], x[:, 1], day)
+        if not use_wind:
+            return vw
+        va = np.nan_to_num(wind.at(x[:, 0], x[:, 1], np.full(len(x), day))) / KM_PER_MS       # m/s
+        lat = to_ll.transform(x[:, 0] * 1000, x[:, 1] * 1000)[1]
+        f = 2 * OMEGA * np.sin(np.radians(lat))
+        S = 0.4 * L_km * 1000                                              # S = LW/(L+W) with L/W = 1.5
+        lam = np.maximum(GAM * CW / (np.pi * np.abs(f)) * np.hypot(*va.T) / S, 1e-3)   # Eq. 9
+        q = np.sqrt(1 + 4 * lam ** 4)
+        al = (1 - q) / (2 * lam ** 3)                                      # Eq. 8
+        be = np.sqrt(np.maximum((1 + lam ** 4) * q - 3 * lam ** 4 - 1, 0)) / (np.sqrt(2) * lam ** 3)
+        kxva = np.stack([-va[:, 1], va[:, 0]], -1)
+        return vw + GAM * (np.sign(f)[:, None] * al[:, None] * kxva + be[:, None] * va) * KM_PER_MS   # Eq. 6; SH turns left
+    def score_w(S, use_wind):
+        err = []
+        for i0, i1_, _ in S:
+            x = X[i0][None].astype(float); d0 = fx.day.values[i0]
+            L = fx.L.values[i0]; L = L if np.isfinite(L) else np.nanmedian(fx.L)
+            for t in range(DAYS):
+                x = x + wagner(x, d0 + t, L, use_wind)
+            err.append(np.hypot(*(X[i1_] - x[0])))
+        return dict(err_km=float(np.median(err)))
+    print(f"Wagner gamma = {GAM:.4f}", flush=True)
+    for name, uw in (("9w Wagner 2017 (monthly currents 0-250 m + daily wind)", True), ("9c currents only", False)):
+        s = score_w(S_held, uw); results[name] = s
+        print(f"{name:46s} err {s['err_km']:6.1f}", flush=True)
+json.dump(results, open(f"{SRC}/spread_experiments{SUF}.json", "w"), indent=1)

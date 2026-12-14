@@ -1,4 +1,4 @@
-"""NCEP daily 10 m winds (raw/wind/ncep_YEAR.npz) at iceberg positions, in EPSG:3031 x/y and km/day."""
+"""Daily 10 m winds (raw/wind/{src}_YEAR.npz: NCEP, or ERA5 from fetch_era5.py) at iceberg positions, in EPSG:3031 x/y and km/day."""
 import glob
 import numpy as np
 import pandas as pd
@@ -9,8 +9,8 @@ to_ll = Transformer.from_crs(3031, 4326, always_xy=True)
 
 
 class Wind:
-    def __init__(self, raw):
-        fs = sorted(glob.glob(f"{raw}/wind/ncep_*.npz"))
+    def __init__(self, raw, src="ncep"):
+        fs = sorted(glob.glob(f"{raw}/wind/{src}_*.npz"))
         self.ok = len(fs) > 0
         if not self.ok:
             return

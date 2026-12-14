@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Antarctic iceberg drift · Michel Kluger</title>
+<style>
+:root{--ink:#16202a;--ink2:#5b6672;--bg:#f4f5f2;--acc:#2f6b3a;--bar:#b9c0c7}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#111;font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink);overflow:hidden}
+.stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;background:var(--bg)}
+section{position:absolute;inset:0;padding:64px 80px;display:none}
+section.on{display:grid}
+h1{font-size:54px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.sub{font-size:26px;color:var(--ink2)}
+.img{width:100%;height:100%;object-fit:contain;min-height:0}
+.two{grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.col{display:grid;gap:28px;align-content:center}
+.eq{font-size:44px;font-family:"Cambria Math",Cambria,serif}
+.tags{display:flex;gap:12px;flex-wrap:wrap}
+.tag{font-size:21px;padding:8px 16px;border-radius:999px;background:#e3e7df}
+.big{font-size:96px;font-weight:700;color:var(--acc);line-height:1}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:40px}
+.tile{background:#fff;border-radius:16px;padding:34px 38px}
+.tile b{display:block;font-size:64px;color:var(--acc);line-height:1.05}
+.tile span{font-size:25px;color:var(--ink2)}
+.bars{display:grid;grid-template-columns:auto 1fr;gap:16px 18px;align-items:center;font-size:24px}
+.bars i{display:block;height:26px;border-radius:0 4px 4px 0;background:var(--bar);position:relative}
+.bars i em{position:absolute;left:calc(100% + 10px);top:-3px;font-style:normal;font-weight:600;white-space:nowrap}
+.bars .me{background:var(--acc)}
+.list{font-size:34px;display:grid;gap:26px}
+.url{font-size:30px;color:var(--acc);font-weight:600}
+.n{position:absolute;right:28px;bottom:18px;font-size:16px;color:var(--ink2)}
+</style></head><body><div class="stage" id="stage">
+
+<section class="two on">
+  <div class="col">
+    <h1>Where will this iceberg be in 30 days?</h1>
+    <div class="sub">48 years of satellite tracks<br>155k daily positions · 285 icebergs</div>
+    <div class="sub" style="margin-top:40px;color:var(--ink)">Michel Kluger</div>
+  </div>
+  <img class="img" src="raw.png" alt="All iceberg tracks 1978-2026, coloured by year">
+</section>
+
+<section class="two">
+  <div class="col">
+    <h1>Learn the equation,<br>not a black box</h1>
+    <div class="eq">dv = F(x) dt − Γv dt + noise<br>dx = v dt</div>
+    <div class="tags"><span class="tag">F = 237 smooth bumps</span><span class="tag">memory ≈ 2.5 days</span><span class="tag">Stochastic Force Inference</span></div>
+  </div>
+  <img class="img" src="arrows.png" alt="Learned drift field">
+</section>
+
+<section class="two">
+  <div class="col" style="gap:10px"><img class="img" src="cloud_zoom.png" alt="200 simulated paths over 60 days"><div class="sub" style="font-size:20px">200 possible paths over 60 days, along the coastal current</div></div>
+  <div class="col">
+    <h1>Tested on years<br>it never saw</h1>
+    <div class="sub">30-day error, 2014–2017</div>
+    <div class="bars">
+      <span>Stays put</span><i style="width:75%"><em>93 km</em></i>
+      <span>Sparse, 13 terms</span><i style="width:58%"><em>72 km</em></i>
+      <span><b>This model</b></span><i class="me" style="width:56%"><em>70 km</em></i>
+      <span>+ known winds</span><i style="width:55%"><em>68 km</em></i>
+    </div>
+    <div class="sub" style="font-size:22px">Trained 1978–2013 · 377 forecasts, 55 icebergs<br>90% area holds 87% of real positions</div>
+  </div>
+</section>
+
+<section style="align-content:start">
+  <h1>Engineering: measure first</h1>
+  <div class="tiles">
+    <div class="tile"><b>16 GB → crash</b><span>first full run</span></div>
+    <div class="tile"><b>63× faster</b><span>sparse search, same answer</span></div>
+    <div class="tile"><b>5× faster</b><span>forecast scoring</span></div>
+    <div class="tile"><b>&lt; 1 s</b><span>200 paths × 365 days, in the browser</span></div>
+  </div>
+  <div class="sub" style="margin-top:34px">Profiled, fixed, benchmarked · patches + repro guide for the library author</div>
+</section>
+
+<section style="align-content:center;gap:48px">
+  <h1>What's next</h1>
+  <div class="list">
+    <div>25% better than "stays put": eddies and grounding remain</div>
+    <div>Compare with a physics drift model</div>
+    <div>Paper draft in progress</div>
+  </div>
+  <div class="url">michelkluger.github.io/antarctic-iceberg-drift/forces</div>
+</section>
+
+<div class="n" id="n"></div>
+</div>
+<script>
+const S = [...document.querySelectorAll('section')], st = document.getElementById('stage');
+let i = +(location.hash.slice(1) || 0);
+const show = () => { i = Math.max(0, Math.min(S.length - 1, i)); S.forEach((s, k) => s.classList.toggle('on', k === i)); document.getElementById('n').textContent = (i + 1) + ' / ' + S.length; history.replaceState(null, '', '#' + i); };
+const fit = () => { const k = Math.min(innerWidth / 1600, innerHeight / 900); st.style.transform = 'translate(-50%,-50%) scale(' + k + ')'; };
+addEventListener('keydown', e => { if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { i++; show(); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { i--; show(); } if (e.key === 'f') document.documentElement.requestFullscreen(); });
+addEventListener('click', e => { i += e.clientX > innerWidth / 3 ? 1 : -1; show(); });
+addEventListener('resize', fit); fit(); show();
+</script></body></html>

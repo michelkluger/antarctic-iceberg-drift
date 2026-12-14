@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run monitor</title>
+<style>
+:root{color-scheme:dark light;
+  --bg:#0b0e14;--bg2:#11161f;--card:rgba(255,255,255,.035);--card-b:rgba(255,255,255,.08);
+  --fg:#e9edf3;--mut:#8a94a6;--dim:#5b6475;
+  --accent:#6ea8ff;--accent2:#a78bfa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--ram:#f59e0b;
+  --grad:linear-gradient(90deg,#6ea8ff,#a78bfa)}
+@media (prefers-color-scheme:light){:root{
+  --bg:#f5f7fb;--bg2:#eef2f8;--card:#fff;--card-b:#e3e8f0;--fg:#141922;--mut:#5d6778;--dim:#98a2b3;
+  --accent:#2f6fe4;--accent2:#7c4dff;--ok:#16a34a;--warn:#c27c00;--bad:#dc2626;--ram:#d97706}}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,rgba(110,168,255,.12),transparent 60%),
+  radial-gradient(900px 500px at 100% 0,rgba(167,139,250,.10),transparent 60%),var(--bg);
+  color:var(--fg);font:14px/1.5 Inter,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 28px 40px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.01em}
+.sub{color:var(--mut);font-size:13px}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);margin-left:auto}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:pulse 1.8s infinite}
+.dot.idle{background:var(--dim);animation:none;box-shadow:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.55)}70%{box-shadow:0 0 0 9px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:1.35fr 1fr}
+@media(max-width:980px){.g3,.g2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--card-b);border-radius:16px;padding:18px 20px;backdrop-filter:blur(8px)}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 12px;font-weight:600}
+.big{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.unit{font-size:14px;color:var(--mut);font-weight:500;margin-left:4px}
+.row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:12px}
+.core{height:26px;border-radius:5px;background:var(--bg2);position:relative;overflow:hidden}
+.core i{position:absolute;left:0;right:0;bottom:0;background:var(--grad);transition:height .8s ease}
+.spark{width:100%;height:56px;display:block;margin-top:10px}
+.banner{display:flex;gap:10px;align-items:center;padding:12px 16px;border-radius:12px;margin-bottom:16px;
+  background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);color:var(--warn);font-weight:600}
+.banner.bad{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.4);color:var(--bad)}
+.job{display:grid;grid-template-columns:1fr auto;gap:6px 16px;padding:14px 0;border-top:1px solid var(--card-b)}
+.job:first-of-type{border-top:0;padding-top:2px}
+.job .name{font-weight:600}
+.job code{font:12px/1.4 ui-monospace,"Cascadia Code",Consolas,monospace;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;
+  background:rgba(110,168,255,.14);color:var(--accent)}
+.pill.ok{background:rgba(74,222,128,.14);color:var(--ok)} .pill.bad{background:rgba(248,113,113,.14);color:var(--bad)}
+.pill.mut{background:var(--bg2);color:var(--mut)}
+.stats{display:flex;gap:18px;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.stats b{color:var(--fg);font-weight:600}
+.frames{grid-column:1/-1;font:11.5px/1.5 ui-monospace,Consolas,monospace;color:var(--dim);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.bar{height:10px;border-radius:999px;background:var(--bg2);overflow:hidden;position:relative}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--grad);transition:width .8s ease;position:relative;overflow:hidden}
+.bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  transform:translateX(-100%);animation:shimmer 1.6s infinite}
+.bar.indet i{width:35%!important;animation:indet 1.4s ease-in-out infinite}
+@keyframes shimmer{to{transform:translateX(100%)}}
+@keyframes indet{0%{margin-left:-35%}100%{margin-left:100%}}
+.prog{margin:10px 0 4px}
+.prog .row{font-size:13px;color:var(--mut);margin-bottom:6px}
+.prog .row b{color:var(--fg)}
+.steps{list-style:none;margin:8px 0 0;padding:0;position:relative}
+.steps li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:7px 0;position:relative}
+.steps li::before{content:"";position:absolute;left:10px;top:-8px;height:16px;width:2px;background:var(--card-b)}
+.steps li:first-child::before{display:none}
+.ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--bg2);color:var(--dim);z-index:1}
+.ic.done{background:rgba(74,222,128,.16);color:var(--ok)}
+.ic.running{background:rgba(110,168,255,.18);color:var(--accent);box-shadow:0 0 0 4px rgba(110,168,255,.12)}
+.ic.stopped{background:rgba(248,113,113,.16);color:var(--bad)}
+.ic.running::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);animation:blink 1s infinite alternate}
+@keyframes blink{to{opacity:.25}}
+.steps .t{color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}
+.runhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.runhead .n{font-weight:650;font-size:15px}
+.note{margin-top:10px;font-size:12px;color:var(--mut)}
+.tail{margin-top:10px;font:11.5px/1.5 ui-monospace,Consolas,monospace;color:var(--dim);white-space:pre-wrap}
+.res{display:grid;grid-template-columns:minmax(120px,190px) 1fr 70px;gap:6px 12px;align-items:center;font-size:13px}
+.res .lbl{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .track{position:relative;height:22px}
+.res .fill{position:absolute;left:0;top:3px;bottom:3px;border-radius:0 6px 6px 0;background:var(--grad);transition:width .8s}
+.res .fill.best{background:linear-gradient(90deg,#34d399,#4ade80)}
+.res .val{position:absolute;top:2px;font-size:12px;color:var(--fg);font-variant-numeric:tabular-nums;padding-left:6px}
+.res .ref{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--dim)}
+.res .cov{font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.legend{display:flex;gap:16px;color:var(--mut);font-size:12px;margin-top:12px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:8px;border-radius:3px;background:var(--grad)}
+.empty{color:var(--mut);padding:8px 0}
+.foot{color:var(--dim);font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Run monitor</h1>
+      <div class="sub">Iceberg drift · SFI pipeline · live</div>
+    </div>
+    <div class="live"><span class="dot" id="dot"></span><span id="upd">connecting…</span></div>
+  </header>
+  <div id="banner"></div>
+  <section class="grid g3">
+    <div class="card"><h2>CPU</h2><div class="row"><div class="big" id="cpu">–</div><div class="sub" id="cpusub"></div></div>
+      <svg class="spark" id="cpuspark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg><div class="cores" id="cores"></div></div>
+    <div class="card"><h2>Memory</h2><div class="row"><div class="big" id="ram">–</div><div class="sub" id="ramsub"></div></div>
+      <svg class="spark" id="ramspark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      <div class="bar" style="margin-top:12px"><i id="rambar" style="width:0;background:linear-gradient(90deg,#f59e0b,#f97316)"></i></div></div>
+    <div class="card"><h2>Power</h2><div class="big" id="pow">–</div><div class="sub" id="powsub"></div>
+      <div class="bar" style="margin-top:22px"><i id="batbar" style="width:0"></i></div></div>
+  </section>
+  <section class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Running now</h2><div id="jobs"></div><div id="active"></div></div>
+    <div class="card"><h2>Results · 30-day forecast error (2014–2017 test)</h2><div id="results"></div>
+      <div class="legend"><span><i class="sw"></i>median miss, km (shorter is better)</span><span><i style="width:0;height:12px;border-left:2px dashed var(--dim)"></i>stays put, 93 km</span><span>right: share inside the 90% area (target 90%)</span></div></div>
+  </section>
+  <section class="card" style="margin-top:16px"><h2>Recent runs</h2><div id="runs" class="grid g3"></div></section>
+  <div class="foot">Stages come from SFI's progress lines; "now in" comes from a call-stack sample every 15 s. Refreshes every 2 s.</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dur = s => { if (s == null) return "–"; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? h + "h " + String(m).padStart(2,"0") + "m" : m ? m + "m " + String(x).padStart(2,"0") + "s" : x + "s"; };
+function spark(svg, vals, color){
+  if (vals.length < 2) return;
+  const w = 300, h = 56, n = vals.length, pts = vals.map((v,i) => [i*w/(n-1), h - 2 - v*(h-4)/100]);
+  const line = pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const id = svg.id + "g";
+  svg.innerHTML = '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+color+'" stop-opacity=".35"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'
+    + '<polygon fill="url(#'+id+')" points="0,'+h+' '+line+' '+w+','+h+'"/>'
+    + '<polyline fill="none" stroke="'+color+'" stroke-width="2" vector-effect="non-scaling-stroke" points="'+line+'"/>';
+}
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function stepIcon(st){ return st === "done" ? "✓" : st === "stopped" ? "✕" : ""; }
+function runCard(r, full){
+  const state = r.crashed ? '<span class="pill bad">crashed</span>' : r.running ? '<span class="pill">running</span>' : r.result ? '<span class="pill ok">done</span>' : '<span class="pill mut">stopped</span>';
+  let html = '<div class="runhead"><span class="n">'+esc(r.name)+'</span>'+state+(r.terms ? '<span class="pill mut">'+r.terms+' terms</span>' : '')+'</div>';
+  if (r.stages.length){
+    html += '<ol class="steps">' + r.stages.map(s => '<li><span class="ic '+s.state+'">'+stepIcon(s.state)+'</span><span>'+esc(s.label)+(s.runs>1?' <span class="t">×'+s.runs+'</span>':'')+'</span><span class="t">'+(s.secs!=null?dur(s.secs):s.state==="running"?"running":"")+'</span></li>').join("") + '</ol>';
+  } else if (!r.result && !r.crashed) html += '<div class="note">No SFI progress lines (older SFI, or still loading data).</div>';
+  if (r.pastis) html += '<div class="note">PASTIS kept <b>'+r.pastis.kept+'</b> of '+r.pastis.of+' bumps in '+dur(r.pastis.secs)+'</div>';
+  if (r.result) html += '<div class="note">Error <b>'+r.result.err.toFixed(1)+' km</b> · in 90% area <b>'+r.result.in90+'%</b></div>';
+  if (full && r.note) html += '<div class="note">Precision: '+esc(r.note)+'</div>';
+  return html;
+}
+function render(d){
+  const m = d.machine;
+  $("upd").textContent = "updated " + new Date(d.now*1000).toLocaleTimeString();
+  $("dot").className = "dot" + (d.jobs.length ? "" : " idle");
+  $("cpu").innerHTML = Math.round(m.cpu) + '<span class="unit">%</span>';
+  $("cpusub").textContent = m.cores.length + " threads";
+  $("cores").innerHTML = m.cores.map(c => '<div class="core" title="'+Math.round(c)+'%"><i style="height:'+c+'%"></i></div>').join("");
+  spark($("cpuspark"), d.history.map(h => h.cpu), css("--accent"));
+  $("ram").innerHTML = m.ram_used.toFixed(1) + '<span class="unit">/ ' + m.ram_total.toFixed(1) + ' GB</span>';
+  $("ramsub").textContent = m.ram_free.toFixed(1) + " GB free";
+  $("rambar").style.width = (100*m.ram_used/m.ram_total) + "%";
+  spark($("ramspark"), d.history.map(h => h.ram), css("--ram"));
+  const p = m.power, banners = [];
+  if (!p){ $("pow").textContent = "Mains"; $("powsub").textContent = "no battery"; }
+  else {
+    $("pow").innerHTML = (p.plugged ? "Plugged in" : "On battery") + '<span class="unit">' + Math.round(p.percent) + '%</span>';
+    $("powsub").textContent = p.plugged ? "timings are comparable" : (p.secsleft ? "about " + dur(p.secsleft) + " left" : "");
+    $("batbar").style.width = p.percent + "%";
+    $("batbar").style.background = p.percent < 20 ? "linear-gradient(90deg,#f87171,#fb923c)" : p.plugged ? "linear-gradient(90deg,#34d399,#4ade80)" : "";
+    if (!p.plugged && d.jobs.length) banners.push(['bad', "⚠ On battery (" + Math.round(p.percent) + "%): long runs may stop, and timings aren't comparable. Plug in."]);
+  }
+  if (m.ram_free < 1.5 && d.jobs.length) banners.push(['', "⚠ Low memory: " + m.ram_free.toFixed(1) + " GB free."]);
+  $("banner").innerHTML = banners.map(b => '<div class="banner '+b[0]+'">'+esc(b[1])+'</div>').join("");
+  $("jobs").innerHTML = d.jobs.length ? d.jobs.map(j =>
+    '<div class="job"><div><span class="name">'+esc(j.job)+'</span> <code>'+esc(j.args)+'</code></div><div>'+(j.stage ? '<span class="pill">'+esc(j.stage)+'</span>' : '<span class="pill mut">sampling…</span>')+'</div>'
+    + '<div class="stats"><span>running <b>'+dur(j.age)+'</b></span><span>CPU <b>'+Math.round(j.cpu)+'%</b></span><span>RAM <b>'+j.mem.toFixed(1)+' GB</b></span><span>threads <b>'+j.threads+'</b></span></div><div></div>'
+    + (j.frames && j.frames.length ? '<div class="frames">'+j.frames.map(esc).join("\n")+'</div>' : '') + '</div>').join("")
+    : '<div class="empty">Nothing running.</div>';
+  const live = d.runs.find(r => r.running);
+  let a = "";
+  if (live){
+    const pr = live.progress, sr = live.search;
+    a += '<div style="margin-top:14px">' + runCard(live, true);
+    if (pr){
+      const pct = 100*pr.i/pr.n;
+      a += '<div class="prog"><div class="row"><span><b>'+esc(pr.stage)+'</b> · pass '+pr.pass+' · chunk '+pr.i+' / '+pr.n+'</span><span><b>'+pct.toFixed(0)+'%</b> · '+(pr.eta!=null?'~'+dur(pr.eta)+' left in this pass':'')+'</span></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
+    } else if (live.active){
+      a += '<div class="prog"><div class="row"><span><b>'+esc(live.active)+'</b></span><span>no chunk count yet</span></div><div class="bar indet"><i></i></div></div>';
+    }
+    if (sr && live.active && live.active.indexOf("PASTIS") >= 0){
+      a += '<div class="prog"><div class="row"><span>Search generation <b>'+sr.generation+'</b> · model size <b>'+sr.size+'</b> of max '+sr.max+'</span><span>best info '+sr.info.toPrecision(5)+'</span></div><div class="bar"><i style="width:'+(100*sr.size/sr.max)+'%"></i></div></div>';
+    }
+    if (live.tail.length) a += '<div class="tail">'+live.tail.map(esc).join("\n")+'</div>';
+    a += '</div>';
+  }
+  $("active").innerHTML = a;
+  const done = d.runs.filter(r => r.result).sort((x,y) => x.result.err - y.result.err);
+  if (done.length){
+    const max = Math.max(100, ...done.map(r => r.result.err)) * 1.08, best = done[0].result.err;
+    $("results").innerHTML = '<div class="res">' + done.map(r => {
+      const w = 100*r.result.err/max, cov = r.result.in90, good = Math.abs(cov-90) <= 4;
+      return '<div class="lbl" title="'+esc(r.name)+'">'+esc(r.name)+'</div><div class="track"><div class="fill'+(r.result.err===best?' best':'')+'" style="width:'+w+'%"></div><span class="val" style="left:'+w+'%">'+r.result.err.toFixed(1)+'</span><div class="ref" style="left:'+(100*93/max)+'%"></div></div><div class="cov" style="color:'+(good?css("--ok"):css("--warn"))+'">'+cov+'%</div>';
+    }).join("") + '</div>';
+  } else $("results").innerHTML = '<div class="empty">No finished runs yet.</div>';
+  $("runs").innerHTML = d.runs.slice(0, 6).map(r => '<div class="card" style="padding:14px 16px">' + runCard(r, false) + '<div class="note">'+new Date(r.mtime*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"})+'</div></div>').join("");
+}
+async function tick(){
+  try { const r = await fetch("/api/status"); render(await r.json()); }
+  catch (e) { $("upd").textContent = "monitor offline"; $("dot").className = "dot idle"; }
+  setTimeout(tick, 2000);
+}
+tick();
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# ice: short commands for the iceberg experiments.  ice help
+set -uo pipefail
+D=C:/Users/miche/iceberg-drift; S=$D/scripts; O=$D/out/forces; X=$O/xlogs
+PY=$D/.venv/Scripts/python      # durable copy of the experiment environment (made 2026-12-14 from the old scratchpad venv, same versions)
+UV="uv run --offline --no-project --python 3.13 --with numpy --with pandas --with pyarrow --with scikit-learn --with scipy --with torch --with xarray --with netCDF4 python"
+export PYTHONIOENCODING=utf-8 PYTHONPATH=C:/Users/miche/sfi-pastis   # our SFI copy with speed-ups (git repo, commit 2966eff)
+BEST="basis=fixed isobath shalfric sisobath ground groundv allends starts=past twostate h30 v4 memtau=10 mobcls batch jax"
+cd "$S"
+
+# name W ALIAS DAYS: short names for result files (trees, best, stays) at a forecast length
+name() { local s=""; [ "$3" != 30 ] && s="_d$3"
+  case $2 in trees) echo "mc_treesplushist_past$s";; stays) echo "stays-put15_ae_past$s";;
+    best) [ "$3" = 30 ] && echo "$1_mtc10_v4_past_gm" || echo "$1_mtc10_v4${s}_past_gm";; *) echo "$2";; esac; }
+
+# watch PID LOG LABEL: a progress bar every 15 s while the job runs (so long runs never look stuck)
+watch() { local t0=$SECONDS
+  while kill -0 "$1" 2>/dev/null; do
+    local l; l=$(grep -a -E '^(progress|stage|== grid)' "$2" 2>/dev/null | tail -1)
+    if [[ $l =~ progress:\ (.*)\ \|\ chunk\ ([0-9]+)/([0-9]+)\ \|\ ([0-9.]+)s ]]; then
+      local st=${BASH_REMATCH[1]} i=${BASH_REMATCH[2]} n=${BASH_REMATCH[3]} sec=${BASH_REMATCH[4]%.*}
+      local p=$((100 * i / n)) f=$((20 * i / n)) left=""; [ "$i" -gt 0 ] && left=" · ~$(( (n - i) * sec / i / 60 + 1 )) min left"
+      printf '%s [%-20s] %3d%% %s%s\n' "$3" "$(printf '#%.0s' $(seq 1 $f) 2>/dev/null)" "$p" "$st" "$left"
+    else printf '%s · %s (%d s)\n' "$3" "${l:-starting}" $((SECONDS - t0)); fi
+    sleep 15
+  done; wait "$1"; }
+
+case ${1:-help} in
+  sfi)    # ice sfi W NAME [flags]: forecast-only run of the best SFI model (reuses the fit), then cloud-median scores
+    W=$2; N=$3; shift 3
+    $PY -u experiments.py ../out/forces "$N" win=$W $BEST hdur fixfrom=${W}_ae_fine100 reuse=${W}_mtc10_v4_past "$@" > "$X/$N.log" 2>&1 &
+    watch $! "$X/$N.log" "$N" || { echo "FAILED: tail $X/$N.log"; tail -5 "$X/$N.log"; exit 1; }
+    for f in $(ls "$O" | grep -E "^detail_x_${W}_${N//@/.*}(_h[0-9]+)?\.npz$" | sed -E "s/^detail_x_${W}_//; s/\.npz$//"); do $PY -I point_swap.py ../out/forces "$W" "$f"; done ;;
+  trees)  # ice trees W DAYS...: best trees, one job per forecast length in parallel (no areas: points identical)
+    W=$2; shift 2
+    for d in "$@"; do OMP_NUM_THREADS=2 $UV models_compare.py ../out/forces "$W" past plus hist only=trees days=$d > "$X/trees_${W}$d.log" 2>&1 & done
+    wait; grep -h "test median" "$X"/trees_${W}*.log ;;
+  ci)     # ice ci W A B [DAYS] [REF]: paired family intervals, A vs B (aliases: trees best stays)
+    W=$2; d=${5:-30}; $PY -I pair_ci.py ../out/forces "$W" "$(name "$W" "$3" "$d")" "$(name "$W" "$4" "$d")" "$(name "$W" "${6:-stays}" "$d")" 2>&1 | grep -v " all " ;;
+  status) # ice status: live jobs, same as the status line
+    echo '{}' | node C:/Users/miche/.claude/sfi-status.js ;;
+  *) grep -E '^  [a-z]+\)' "$0" | sed 's/) *#/ -/' ;;
+esac

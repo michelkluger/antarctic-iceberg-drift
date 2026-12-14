@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fit_forces import collection, H_F
 
 SRC = sys.argv[1]
-POS = [a for a in sys.argv[2:] if "=" not in a and a not in ("noerr", "pastis", "wind", "param", "all")]
+POS = [a for a in sys.argv[2:] if "=" not in a and a not in ("noerr", "pastis", "wind", "param", "all", "modern", "dedupe")]
+MODERN = "modern" in sys.argv            # train on QuikSCAT + ASCAT only (1999+): fewer, cleaner positions
 ALL = "all" in sys.argv                  # deployment refit on every year (no test: 2014+ would be in-sample)
 PARAM = "param" in sys.argv              # exact parametric estimator (infer_force: shooting + errors-in-variables) instead of the linear one
 WIND = "wind" in sys.argv                # 4 wind terms: force += A w, w = NCEP 10 m wind at the berg (km/day)
@@ -21,11 +22,16 @@ HF = next((float(a.split("=", 1)[1]) for a in sys.argv[2:] if a.startswith("hf="
 COAST = next((float(a.split("=", 1)[1]) for a in sys.argv[2:] if a.startswith("coast=")), None)   # extra fine bumps near the coast (km)
 MEM = next((float(a.split("=", 1)[1]) for a in sys.argv[2:] if a.startswith("mem=")), 1.0)   # SFI working-memory budget (GB)
 COAST_BAND = 300.0                     # km from the coastline that gets the fine bumps
-TAG = (f"_hf{HF:.0f}" if HF else "") + (f"_coast{COAST:.0f}" if COAST else "") + ("_wind" if WIND else "") + ("_noerr" if "noerr" in sys.argv else "") + ("_pastis" if "pastis" in sys.argv else "") + ("_param" if PARAM else "")
+TAG = ("_dedupe" if "dedupe" in sys.argv else "") + ("_modern" if "modern" in sys.argv else "") + (f"_hf{HF:.0f}" if HF else "") + (f"_coast{COAST:.0f}" if COAST else "") + ("_wind" if WIND else "") + ("_noerr" if "noerr" in sys.argv else "") + ("_pastis" if "pastis" in sys.argv else "") + ("_param" if PARAM else "")
 DAYS, NP, SUB = 30, 300, 4
 fx = pd.read_parquet(f"{SRC}/fixes.parquet")
 fx = fx[~fx.grounded].sort_values(["seg", "day"]).reset_index(drop=True)
 year = (pd.Timestamp("1976-01-01") + pd.to_timedelta(fx.day, "D")).dt.year
+TRAIN = ((year <= 2013).values | ALL) & (fx.sensor.isin(["qscat", "ascat"]).values | (not MODERN))
+if "dedupe" in sys.argv:                 # a position repeated 3+ days in a row is carried over, not re-observed: keep its first day only
+    same = np.r_[False, (fx.seg.values[1:] == fx.seg.values[:-1]) & (np.diff(fx.day.values) == 1) & (np.hypot(np.diff(fx.x.values), np.diff(fx.y.values)) < 0.01)]
+    run = np.cumsum(~same); held = pd.Series(run).map(pd.Series(run).value_counts()).values
+    TRAIN &= ~(same & (held >= 3))
 if WIND:
     from wind import Wind
     wind = Wind(os.path.join(SRC, "..", "..", "raw")); assert wind.ok, "no raw/wind/ncep_*.npz"
@@ -34,7 +40,7 @@ if WIND:
 NW = 4 if WIND else 0
 if HF:
     from fit_forces import centres
-    CF = centres(fx[(year <= 2013).values][["x", "y"]].values, HF); SIG = 0.8 * HF
+    CF = centres(fx[TRAIN][["x", "y"]].values, HF); SIG = 0.8 * HF      # bumps only where training icebergs went
 else:
     CF = np.load(f"{SRC}/fit.npz")["CF"]; SIG = 0.8 * H_F
 SIGV = np.full(len(CF), SIG)
@@ -81,7 +87,8 @@ def basis():
 
 from SFI import UnderdampedLangevinInference
 t0 = time.time()
-inf = UnderdampedLangevinInference(collection(fx[(year <= 2013).values | ALL], extra_cols={"wind": ["wx", "wy"]} if WIND else None), max_memory_gb=MEM)
+print(f"training positions: {TRAIN.sum()} of {len(fx)} moving", flush=True)
+inf = UnderdampedLangevinInference(collection(fx[TRAIN], extra_cols={"wind": ["wx", "wy"]} if WIND else None), max_memory_gb=MEM)
 inf.compute_diffusion_constant()
 if PARAM:
     inf.infer_force(basis())

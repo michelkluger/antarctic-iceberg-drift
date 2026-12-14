@@ -14,7 +14,8 @@ DAYS, STEP = 30, 15
 Bz = np.load(f"{SRC}/../../raw/bathy/depth_3031_10km.npz"); GRID = {k: Bz[k].astype(np.float64) for k in Bz.files}
 allfx = pd.read_parquet(f"{SRC}/fixes.parquet").sort_values(["seg", "day"]).reset_index(drop=True)
 yr = lambda d: (pd.Timestamp("1976-01-01") + pd.to_timedelta(d, "D")).dt.year.values
-fx = allfx[~allfx.grounded.values].reset_index(drop=True)
+PAST = "past" in sys.argv                    # every start, grounded or not (as experiments.py starts=past); trees then also train on stuck bergs
+fx = allfx if PAST else allfx[~allfx.grounded.values].reset_index(drop=True)
 Xv = fx[["x", "y"]].values; seg, day = fx.seg.values, fx.day.values; yv = yr(fx.day)
 end = {(s_, d_): k_ for k_, (s_, d_) in enumerate(zip(allfx.seg.values, allfx.day.values))}
 XA = allfx[["x", "y"]].values

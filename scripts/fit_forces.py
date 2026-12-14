@@ -101,6 +101,8 @@ def collection(df, piece=120, extra_cols=None):
             if len(p) >= 3:
                 pieces.append(p)
     pieces.sort(key=lambda p: p.day.values[-1] - p.day.values[0], reverse=True)
+    if os.environ.get("LANE_SEED"):          # layout test: same data, different lane packing; results should not change
+        np.random.default_rng(int(os.environ["LANE_SEED"])).shuffle(pieces)
     span = sum(p.day.values[-1] - p.day.values[0] + 2 for p in pieces)
     lanes = max(1, int(np.ceil(span / (1.5 * piece))))
     cursor = np.zeros(lanes, dtype=int)
@@ -112,7 +114,7 @@ def collection(df, piece=120, extra_cols=None):
         lane.append(np.full(len(p), k)); t.append(tt); xy.append(p[["x", "y"]].values)
         for name, cols in extra_cols.items():
             ex[name].append(p[cols].values)
-        cursor[k] = tt[-1] + 2
+        cursor[k] = tt[-1] + 1 + int(os.environ.get("PACK_GAP", 1))   # PACK_GAP: masked frames between pieces; SFI lags reach 7 frames (one-lane-one-record rule, SFI main 2026-12-12)
     lane, t, xy = np.concatenate(lane), np.concatenate(t), np.concatenate(xy)
     X = np.zeros((int(t.max()) + 1, lanes, 2)); mask = np.zeros(X.shape[:2], bool)
     X[t, lane] = xy; mask[t, lane] = True

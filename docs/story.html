@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How we taught a model to forecast icebergs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="story.css">
+</head>
+<body>
+<!-- One world: a polar map of Antarctica with boards around it. A camera flies between places; A68a is the actor. -->
+<div class="viewport"><div class="stage" id="stage">
+  <div class="world" id="world">
+    <svg id="map" width="5200" height="4300" viewBox="0 0 5200 4300" aria-label="Polar map of Antarctica with iceberg tracks">
+      <defs>
+        <radialGradient id="sea" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#14304C"/><stop offset="1" stop-color="#0B1B2E"/></radialGradient>
+        <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7FD3F0"/></marker>
+        <marker id="ahO" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#F4A261"/></marker>
+      </defs>
+      <circle cx="2600" cy="1500" r="1460" fill="url(#sea)"/>
+      <g id="rings"></g>
+      <g id="coast"></g>
+      <g id="L-noaa" data-v="19:on"></g>
+      <g id="L-seaice" data-v="19:on"></g>
+      <g id="L-tracks" data-v="1:on,2-3:dim,4:faint,5-18:faint,19:on,20:dim,21:faint,22-:faint"></g>
+      <g id="L-t9299" data-v="21-22:on"></g>
+      <g id="L-field" data-v="4-6:on,7-10:faint"></g>
+      <g id="L-grounded" data-v="10:on,11-:faint"></g>
+      <g id="L-gap" data-v="19:on"></g>
+      <g id="L-a68" data-v="2-:on"></g>
+      <g id="L-fixes" data-v="7:on"></g>
+      <g id="L-q" data-v="3:on,5-6:on,8-9:on,12:on,23:on"></g>
+      <g id="L-timeline" data-v="12:on"></g>
+      <g id="L-drop" data-v="5-6:on"></g>
+      <g id="L-cloud" data-v="8-9:on"></g>
+      <g id="L-real" data-v="9:on"></g>
+      <g id="L-split" data-v="14:on"></g>
+      <g id="L-fan" data-v="23:on"></g>
+      <g id="L-actor" data-v="2-3:on,5-6:on"></g>
+      <g id="L-labels"></g>
+    </svg>
+    <div id="boards"></div>
+  </div>
+  <div class="hud">
+    <div class="bar"><i id="prog"></i></div>
+    <p class="kicker" id="kicker"></p>
+    <div class="caption"><h1 id="head"></h1><p id="sub"></p></div>
+    <p class="cite" id="cite"></p>
+    <div class="notes" id="notes"></div>
+  </div>
+</div></div>
+<script src="story-data.js"></script>
+<script src="story.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+for u in "conc_450a_files/2015/01" "conc_cra_files/2022/01" ""; do echo "== $u"; curl -s -m 40 "https://thredds.met.no/thredds/catalog/osisaf/met.no/reprocessed/ice/$u/catalog.html" | grep -oE "(ice_conc_sh[A-Za-z0-9_.-]*nc|conc_[a-z0-9_]*files)" | sort -u | head -6; done

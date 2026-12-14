@@ -2,18 +2,22 @@
 import glob, os
 import numpy as np
 import pandas as pd
+from scipy.ndimage import distance_transform_edt
 from wind import KM_PER_MS, to_ll
 
 
 class Currents:
-    def __init__(self, raw):
+    def __init__(self, raw, fill=False):     # fill: land cells take the nearest ocean value, so coastal interpolation is not pulled to 0
         fs = sorted(glob.glob(f"{raw}/currents/glorys_*.npz"))
         self.d = {}
         for f in fs:
             z = np.load(f); y = int(os.path.basename(f)[7:11])
             self.lat, self.lon = z["lat"], z["lon"]
             for k, mo in enumerate(z["month"]):
-                self.d[(y, int(mo))] = (np.nan_to_num(z["u"][k]), np.nan_to_num(z["v"][k]))
+                u, v = z["u"][k], z["v"][k]
+                if fill and np.isnan(u).any():
+                    ii = distance_transform_edt(np.isnan(u), return_distances=False, return_indices=True); u, v = u[tuple(ii)], v[tuple(ii)]
+                self.d[(y, int(mo))] = (np.nan_to_num(u), np.nan_to_num(v))
         self.clim = {mo: tuple(np.mean([v[c] for (yy, mm), v in self.d.items() if mm == mo], 0) for c in (0, 1)) for mo in range(1, 13)}
         print(f"currents: {len(fs)} years, {len(self.d)} months", flush=True)
 

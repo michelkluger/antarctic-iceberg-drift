@@ -12,7 +12,8 @@ DAYS, STEP, KM_PER_MS = 30, 15, 86.4
 allfx = pd.read_parquet(f"{src}/fixes.parquet").sort_values(["seg", "day"]).reset_index(drop=True)
 allfx["L"] = (allfx.length_nm * 1.852).where(allfx.length_nm > 0)
 allfx["L"] = allfx.groupby("name").L.transform(lambda s: s.ffill().bfill())
-fx = allfx[~allfx.grounded.values].reset_index(drop=True)
+PAST = "past" in sys.argv                    # every start, grounded or not (experiments.py starts=past)
+fx = allfx if PAST else allfx[~allfx.grounded.values].reset_index(drop=True)
 yv = (pd.Timestamp("1976-01-01") + pd.to_timedelta(fx.day, "D")).dt.year.values
 S = []
 for _, g in fx[(yv >= 2018) & (yv <= 2026)].groupby("seg"):
@@ -21,7 +22,7 @@ for _, g in fx[(yv >= 2018) & (yv <= 2026)].groupby("seg"):
         j = np.searchsorted(d, d[i] + DAYS)
         if j < len(g) and d[j] == d[i] + DAYS:
             S.append((idx[i], idx[j]))
-ref = np.load(f"{src}/detail_x_F_F_combo.npz", allow_pickle=True)
+ref = np.load(f"{src}/detail_x_F_F_ae_fine100_past.npz" if PAST else f"{src}/detail_x_F_F_combo.npz", allow_pickle=True)
 assert len(S) == len(ref["err"]), "not the experiments.py forecast set"
 X, day, seg = fx[["x", "y"]].values, fx.day.values, fx.seg.values
 cur, wind = Currents(raw), Wind(raw); to_ll = Transformer.from_crs(3031, 4326, always_xy=True)
@@ -35,15 +36,21 @@ def step(x, d, Lkm):
     q = np.sqrt(1 + 4 * lam ** 4); al = (1 - q) / (2 * lam ** 3)
     be = np.sqrt(np.maximum((1 + lam ** 4) * q - 3 * lam ** 4 - 1, 0)) / (np.sqrt(2) * lam ** 3)
     return vw + GAM * (np.sign(f)[:, None] * al[:, None] * np.stack([-va[:, 1], va[:, 0]], -1) + be[:, None] * va) * KM_PER_MS
-Lmed = np.nanmedian(fx.L); err, ok = [], []
+Lmed = np.nanmedian(fx.L); err, ok, pos = [], [], []
 for i0, i1 in S:
     x = X[i0][None].astype(float); Lk = fx.L.values[i0]; Lk = Lk if np.isfinite(Lk) else Lmed; good = True
     for t in range(DAYS):
         v = step(x, day[i0] + t, Lk)
         if not np.isfinite(v).all(): good = False; break
         x = x + v
-    ok.append(good); err.append(np.hypot(*(X[i1] - x[0])) if good else np.nan)
+    ok.append(good); err.append(np.hypot(*(X[i1] - x[0])) if good else np.nan); pos.append(x[0] if good else np.full(2, np.nan))
 err, ok = np.array(err), np.array(ok)
+if PAST:                                      # same start set as the SFI run; NaN where currents are missing (2026)
+    xe = X[[b for _, b in S]]
+    assert np.allclose(xe, ref["xe"]), "not the same forecast set"
+    np.savez(f"{src}/detail_x_F_wagner_past.npz", err=err, d2=np.full(len(S), np.inf), x0=ref["x0"], seg=ref["seg"], xe=xe, mu=np.array(pos),
+             **{k: ref[k] for k in ("gpast", "gfut", "day0")})
+    print(f"{ok.sum()} of {len(S)} forecasts have currents; median {np.nanmedian(err):.1f} km"); sys.exit(0)
 print(f"{ok.sum()} of {len(S)} forecasts have currents for all 30 days")
 runs = {"Wagner 2017 (currents + known wind)": err}
 for n in ("F_stays-put15", "F_F_bumps", "F_F_combo", "F_F_combo_wind"):
