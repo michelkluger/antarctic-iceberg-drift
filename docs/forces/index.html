@@ -25,7 +25,10 @@
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
-.wfh { font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 6px 0 2px; }
+.acc { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; color: var(--ink-2); }
+.acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc thead th { font-size: 12px; } .acc .h { font-weight: 600; color: var(--ink); padding-top: 6px; }
+.acc td { padding: 2px 0; white-space: nowrap; } .acc .n { display: inline-block; width: 30px; font-family: var(--mono); color: var(--ink); }
+.acc i { display: inline-block; height: 9px; border-radius: 2px; vertical-align: middle; } .acc .m { background: var(--step); } .acc .s { background: var(--ink-3); }
 #wf { width: 100%; height: auto; display: block; }
 :root { --step: #2f7a3b; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --step: #8fcf72; } } :root[data-theme="dark"] { --step: #8fcf72; }
 .keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -73,7 +76,6 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .scrub input { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #0d0887, #4c02a1, #7e03a8, #a92395, #cc4778, #e56b5d, #f89441, #fdc328, #f0f921); margin: 0; cursor: pointer; }
 .scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
-.ok { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
 .why { margin: 0; padding-left: 16px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-2); } .why b { color: var(--ink); }
 .foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
 .foot a { color: inherit; }
@@ -128,18 +130,23 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
         <label class="sub"><input type="checkbox" id="bSg" checked> Stop-and-go</label>
       </div>
       <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
-      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point (underdamped SFI: drift bumps, flow along depth contours and shallow-water friction, fitted on 1978–2026). Forecasts were tested at 30 days.</div>
+      <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths. They come from an equation fitted on 1978–2026: average drift, flow along depth contours, drag in shallow water, and random pushes. With stop-and-go on, bergs also stick and break free at measured rates.</div>
     </div>
     <div class="card">
-      <h2>Tested on <span id="vBergs"></span> icebergs in years it never saw</h2>
+      <h2>How far off are the forecasts?</h2>
+      <div class="sub">Typical miss for moving bergs, in years the model was not fitted on. "Stays put" means guessing the berg won't move.</div>
       <div class="tiles">
-        <div class="tile"><div class="v"><span id="vModel"></span> km</div><div class="l">30-day forecast error, model</div></div>
-        <div class="tile"><div class="v"><span id="vStill"></span> km</div><div class="l">if you guess "stays put"</div></div>
+        <div class="tile"><div class="v">56 km</div><div class="l">after 30 days (stays put: 73)</div></div>
+        <div class="tile"><div class="v">124 km</div><div class="l">after 90 days (stays put: 203)</div></div>
       </div>
-      <div class="wfh">30-day error, final test (trained 1978–2017, tested on 2018–2026)</div>
-      <svg id="wf" viewBox="0 0 400 56" role="img" aria-label="30-day forecast error: stays put, the previous map's model, this map's model"></svg>
-      <div class="ok"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#0aac23"/><path d="M4 7.2 6.1 9.2 10 5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-        <span id="wfNote"></span></div>
+      <table class="acc" id="acc"></table>
+      <ul class="why">
+        <li><b>Clearly better than "stays put"</b> in five of these six tests. 2014–17 at 30 days is borderline.</li>
+        <li><b>Not better everywhere.</b> In 2018–26, an earlier version tied with "stays put" at 30 days (51 and 50 km).</li>
+        <li><b>Stuck bergs: no gain.</b> Most barely move, so "stays put" is just as good.</li>
+        <li><b>The 90% areas are a bit too small.</b> They held 76–87% of moving bergs' real positions.</li>
+      </ul>
+      <div class="sub">These scores are for our research model, which has stop-and-go and the ocean current. "Drop an iceberg" is a simpler version without the current, and has not been scored this way. The test years were also used while building the model, so new tracks are needed to confirm the gain.</div>
     </div>
     <div class="card">
       <h2>Why they move this way</h2>
@@ -165,18 +172,12 @@ const G = DATA.grid, N = G.n, S0 = DATA.summary;
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
 $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
-const UV = MODEL.ud_val; $('vBergs').textContent = UV.bergs; $('vModel').textContent = fmt(UV.err, 0);
-$('vStill').textContent = fmt(UV.err_still, 0);
 
-{ // 30-day error on 2018-2026, model trained on 1978-2017 (scripts/experiments.py win=F)
-  const rows = [['Stays put', UV.err_still], ['Previous map', UV.err_prev], ['This map', UV.err]];
-  const X = v => 118 + v / 110 * 238; let s = '';
-  rows.forEach(([name, b], i) => { const y = 2 + i * 18;
-    s += '<text x="0" y="' + (y + 11) + '" font-size="11.5" fill="var(--ink-2)">' + name + '</text>';
-    s += '<rect x="' + X(0) + '" y="' + y + '" width="' + (X(b) - X(0)) + '" height="13" rx="2" fill="' + (i === 2 ? 'var(--step)' : 'var(--ink-3)') + '"/>';
-    s += '<text x="' + (X(b) + 5) + '" y="' + (y + 11) + '" font-size="11" fill="var(--ink)" font-family="var(--mono)">' + fmt(b, 0) + ' km</text>'; });
-  $('wf').innerHTML = s;
-  $('wfNote').innerHTML = fmt(UV.forecasts) + ' forecasts. The 90% area holds <b>' + Math.round(100 * UV.in90) + '%</b> of real positions, including bergs that ran aground. The map adds: flow along depth contours (stronger March to August), slowing and grounding in shallow water, and damping of the drift where data is thin. These starts leave out bergs that turned out to be grounded; counting every start, the edge over "stays put" at 30 days is not clear for moving bergs.'; }
+{ // median miss in km [model, stays put], moving bergs, starts chosen without knowing the future (scripts/stopgo/card.py in the research code)
+  const ACC = [[30, [['2014–17', 49, 63], ['2010–13', 62, 90], ['1992–99', 58, 77]]], [90, [['2014–17', 109, 172], ['2010–13', 149, 267], ['1992–99', 124, 193]]]];
+  const bar = (v, c) => '<td><span class="n">' + v + '</span><i class="' + c + '" style="width:' + (v / 267 * 60).toFixed(1) + '%"></i></td>';
+  $('acc').innerHTML = '<thead><tr><th scope="col">Test years</th><th scope="col">Model, km</th><th scope="col">Stays put, km</th></tr></thead>' + ACC.map(([d, rows]) =>
+    '<tbody><tr><th colspan="3" scope="rowgroup" class="h">After ' + d + ' days</th></tr>' + rows.map(([y, m, s]) => '<tr><th scope="row">' + y + '</th>' + bar(m, 'm') + bar(s, 's') + '</tr>').join('') + '</tbody>').join(''); }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
@@ -466,7 +467,7 @@ function draw() {
   ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.stroke();
   const st = stats(day);
   const ng = sim.GD.filter((q, i) => sim.P[i].length > day && q[day]).length;
-  if (st) $('simText').innerHTML = 'Typical berg (black line: the path closest to the others) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.' + (DAYS > 365 ? ' Forecasts are tested up to 30 days only: over years, read the cloud as where the currents tend to carry bergs.' : '');
+  if (st) $('simText').innerHTML = 'Typical berg (black line: the path closest to the others) moved <b>' + fmt(st.dist) + ' km</b> · half the paths within <b>' + fmt(st.r50) + ' km</b> of it' + (ng ? ' · <b>' + ng + '</b> of ' + NP + ' grounded (grey squares)' : '') + (st.n < NP ? ' · ' + (NP - st.n) + ' of ' + NP + ' left the data area (rings)' : '') + '.' + (DAYS > 365 ? ' Runs this long are not tested: read the cloud as where bergs tend to be carried, not as a forecast.' : '');
   return day;
 }
 function tick() { const d = draw(); if (d < DAYS && sim.fixed == null) anim = requestAnimationFrame(tick); }
