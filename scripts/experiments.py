@@ -423,7 +423,7 @@ if not REUSE:
     inf = UnderdampedLangevinInference(coll, max_memory_gb=MEM)
     inf.compute_diffusion_constant()
     if BANDED:
-        assert all(ds.X.shape[1] == 1 for ds in coll.datasets), "infer(): bergs are independent, so give one dataset per track (N=1), not lanes on the particle axis"
+        assert all(ds.X.shape[1] == 1 for ds in coll.datasets), "infer(): give each independent track its own dataset (N=1); lanes with tracks laid end to end are wrong here"
         inf.infer(basis, D="constant", Lambda="fit")
     else:
         inf.infer_force_linear(basis, preset=PRESET, **({} if ERR or "errors" not in inspect.signature(inf.infer_force_linear).parameters else {"errors": False}), **({"stride": STRIDE} if STRIDE else {}))   # errors=False: our local copy only (skips error bars); upstream SFI has no such option

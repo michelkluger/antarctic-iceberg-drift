@@ -669,7 +669,7 @@ shallow_tails.py, experiments.py gv4 and gcls; rules in PREREG.md. Starts under 
 - Caveats: third change tried on this problem on the same windows; idea came from outcomes in A, B, C (not F). A small gain. Not run on 2026.
 - A first start of these runs had a script typo that refitted the model; stopped, output deleted, rerun with the saved fit.
 
-**Layout for infer() (2026-12-22).** Independent tracks should be one dataset per track (N=1), not lanes on the particle axis, which is for interacting particles. Our failed infer() fit used the lanes, so it is unsettled: whether that changed its numbers or only its cost is not known. To be redone.
+**Layout for infer() (2026-12-22).** For infer(), independent tracks should be one dataset per track (N=1), not laid end to end in lanes. Our failed infer() fit used such lanes, so it is unsettled: whether that changed its numbers or only its cost is not known. To be redone.
 
 **Full table with v8 (table_v8.py), median miss km.** 7 d, 1 y and 6 m run on 2026-12-23 without new tuning; 1 y "old" had slower releases (hzs 0.3), v8 has the radar-corrected ones.
 ```
@@ -698,3 +698,5 @@ shallow_tails.py, experiments.py gv4 and gcls; rules in PREREG.md. Starts under 
 1992-99 180d moving n=317 old 194.0 new 206.6 trees 172.6 stay 411.5 | new-trees [2.4,80.3] worse | new-old +7% [-24.1,37.3] tie | cov old/new/trees 76/83/90 | mean 325.3/319.8/251.0
 1992-99 180d stuck  n=575 old 4.3 new 0.0 trees 30.2 stay 0.0 | new-trees [-54.2,-8.1] better | new-old -100% [-16.4,0.0] tie | cov old/new/trees 96/94/81 | mean 31.9/25.9/68.9
 ```
+
+**Does our track layout affect older results? No (2026-12-23).** SFI's docs list the methods that mix tracks laid end to end: infer(), strided estimates, the constant-noise preset, classify_dynamics, residual autocorrelation tests. Our main fit uses the default model-free preset, which is not on the list, and was already unchanged with shuffled lanes and 8-day gaps. classify_dynamics was rerun with one lane per track piece (classify_own_lane.py): underdamped both ways, memory 2.99 days both ways. The autocorrelation flags in old fit reports were not rechecked.
