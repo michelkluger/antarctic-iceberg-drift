@@ -1,6 +1,6 @@
 """Stop-and-go rules and the measured ocean current for the force map's "Drop an iceberg" (all years, 1978-2026).
 
-Adds to docs/forces/model.json: ud.sg = {pf: daily break-free chance [depth bin][Apr-Sep, Oct-Mar][time stuck], age: edges in days,
+Adds to docs/forces/model.json: ud.sg = {pf: daily break-free chance, lowered for false releases, [depth bin][Apr-Sep, Oct-Mar][time stuck], age: edges in days,
 rr: chance to ground again relative to usual [<600 m, >600 m][<30, 30-90, 90+ days since release], slow: share of the usual daily
 distance in the first 30 days after release} and cur = mean drifter current (15 m) on the page grid, km/day x 10, null where unmeasured.
 Usage: export_stopgo.py fixes.parquet depth_3031_10km.npz GM_C.npz docs/forces/forces.json docs/forces/model.json
@@ -32,7 +32,8 @@ def pfree(q, w, k):                                                             
     for c in (ok & (b == q) & (warm == w) & (a == k), ok & (b == q) & (a == k), ok & (a == k)):
         if c.sum() >= 30: break
     return round(1 - float(np.clip(still[c].mean(), 1e-3, 1 - 1e-6)) ** (1 / 30), 5)
-pf = [[[pfree(q, w, k) for k in range(4)] for w in range(2)] for q in range(6)]
+REAL = [.72, .62, .51, .51]                                                     # share of recorded releases that radar images show to be real, by time stuck (radar_score.py, radar_jump2.py in the research code)
+pf = [[[round(1 - (1 - (1 - (1 - pfree(q, w, k)) ** 30) * REAL[k]) ** (1 / 30), 5) for k in range(4)] for w in range(2)] for q in range(6)]
 
 rel = np.full(len(fx), 9999.0); last = None                                     # days since last stuck on this track
 for i in range(len(fx)):
