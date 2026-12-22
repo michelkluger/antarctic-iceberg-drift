@@ -26,9 +26,10 @@
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
 .acc { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; color: var(--ink-2); }
-.acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc thead th { font-size: 12px; } .acc .h { font-weight: 600; color: var(--ink); padding-top: 6px; }
-.acc td { padding: 2px 0; white-space: nowrap; } .acc .n { display: inline-block; width: 30px; font-family: var(--mono); color: var(--ink); }
-.acc i { display: inline-block; height: 9px; border-radius: 2px; vertical-align: middle; } .acc .m { background: var(--step); } .acc .s { background: var(--ink-3); }
+.acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc .h { font-weight: 600; color: var(--ink); padding-top: 6px; }
+.acc td { padding: 2px 0; white-space: nowrap; } .acc .n { margin-left: 6px; font-family: var(--mono); color: var(--ink); }
+.acc i { display: inline-block; height: 12px; border-radius: 0 4px 4px 0; vertical-align: middle; background: var(--ink-3); transition: width .25s; } .acc .m i { background: var(--step); } .acc .m th, .acc .m .n { color: var(--ink); font-weight: 600; }
+#accSeg button { padding: 5px 9px; font-size: 12.5px; } summary { cursor: pointer; } details .why { margin-top: 6px; } @media (prefers-reduced-motion: reduce) { .acc i { transition: none; } }
 #wf { width: 100%; height: auto; display: block; }
 :root { --step: #2f7a3b; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --step: #8fcf72; } } :root[data-theme="dark"] { --step: #8fcf72; }
 .keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -55,9 +56,6 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .row { display: flex; align-items: center; gap: 8px; }
 .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; }
 .card h2 { font: 600 13px var(--f); margin: 0; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.tile .v { font: 600 24px/1.1 var(--f); }
-.tile .l { font-size: 12px; color: var(--ink-2); }
 .warn { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
 .warn svg { flex: none; margin-top: 2px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -134,20 +132,20 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     </div>
     <div class="card">
       <h2>How far off are the forecasts?</h2>
-      <div class="sub">Typical miss for moving bergs, in years the model was not fitted on. "Stays put" means guessing the berg won't move.</div>
-      <div class="tiles">
-        <div class="tile"><div class="v">56 km</div><div class="l">after 30 days (stays put: 73)</div></div>
-        <div class="tile"><div class="v">124 km</div><div class="l">after 90 days (stays put: 203)</div></div>
-      </div>
+      <div class="sub">Typical miss for moving bergs, in km, in years the forecasts were not fitted on. Shorter is better.</div>
+      <div class="seg" id="accSeg" role="group" aria-label="Test years"></div>
       <table class="acc" id="acc"></table>
+      <div class="sub"><b>Our equation ties with boosted trees</b> (machine learning), but only the equation shows what pushes the bergs. Over all tests combined, the two together miss least. "Stays put" means guessing the berg won't move.</div>
+      <details class="sub"><summary>Limits of these tests</summary>
       <ul class="why">
-        <li><b>Clearly better than "stays put"</b> in five of these six tests. 2014–17 at 30 days is borderline.</li>
+        <li><b>Clearly better than "stays put"</b> in five of six tests (three periods, two lengths). 2014–17 at 30 days is borderline.</li>
         <li><b>Not better everywhere.</b> In 2018–26, an earlier version tied with "stays put" at 30 days (51 and 50 km).</li>
         <li><b>Stuck bergs: no gain.</b> Most barely move, so "stays put" is just as good.</li>
         <li><b>The 90% areas are a bit too small.</b> They held 76–87% of moving bergs' real positions.</li>
         <li><b>Part of the miss is future weather.</b> Knowing how the ice really moved would improve the 30-day score by 2–4%. Ice seen before the start doesn't help.</li>
       </ul>
-      <div class="sub">These scores are for our research model, which has stop-and-go and the ocean current, but not ice motion. "Drop an iceberg" is a simpler version without the current, and has not been scored this way. The test years were also used while building the model, so new tracks are needed to confirm the gain.</div>
+      <p>These scores are for our research model, which has stop-and-go and the ocean current, but not ice motion. "Drop an iceberg" is a simpler version without the current, and has not been scored this way. The test years were also used while building the model, so new tracks are needed to confirm the gain.</p>
+      </details>
     </div>
     <div class="card">
       <h2>Why they move this way</h2>
@@ -175,11 +173,19 @@ const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
 $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
 
-{ // median miss in km [model, stays put], moving bergs, starts chosen without knowing the future (scripts/stopgo/card.py in the research code)
-  const ACC = [[30, [['2014–17', 49, 63], ['2010–13', 62, 90], ['1992–99', 58, 77]]], [90, [['2014–17', 109, 172], ['2010–13', 149, 267], ['1992–99', 124, 193]]]];
-  const bar = (v, c) => '<td><span class="n">' + v + '</span><i class="' + c + '" style="width:' + (v / 267 * 60).toFixed(1) + '%"></i></td>';
-  $('acc').innerHTML = '<thead><tr><th scope="col">Test years</th><th scope="col">Model, km</th><th scope="col">Stays put, km</th></tr></thead>' + ACC.map(([d, rows]) =>
-    '<tbody><tr><th colspan="3" scope="rowgroup" class="h">After ' + d + ' days</th></tr>' + rows.map(([y, m, s]) => '<tr><th scope="row">' + y + '</th>' + bar(m, 'm') + bar(s, 's') + '</tr>').join('') + '</tbody>').join(''); }
+{ // median miss in km, moving bergs, same starts for all, chosen without knowing the future (scripts/stopgo/card2.py in the research code)
+  const WHO = [['Stays put', ''], ['Boosted trees', ''], ['Our equation', 'm'], ['Equation + trees', '']];
+  const ACC = {30: {all: [73, 54, 56, 51], A: [63, 52, 49, 47], B: [90, 62, 62, 57], C: [77, 53, 58, 52]}, 90: {all: [203, 132, 124, 118], A: [172, 125, 109, 106], B: [267, 164, 149, 146], C: [193, 121, 124, 113]}};
+  const PER = {all: 'All', A: '2014–17', B: '2010–13', C: '1992–99'};
+  $('accSeg').innerHTML = Object.entries(PER).map(([k, t]) => '<button data-p="' + k + '">' + t + '</button>').join('');
+  const draw = p => {
+    for (const b of $('accSeg').children) b.setAttribute('aria-pressed', b.dataset.p === p);
+    $('acc').innerHTML = '<colgroup><col style="width:112px"><col></colgroup>' + Object.entries(ACC).map(([d, t]) => { const top = Math.max(...Object.values(t).flat());    // one scale per forecast length, so periods compare
+      return '<tbody><tr><th colspan="2" scope="rowgroup" class="h">After ' + d + ' days</th></tr>' + WHO.map(([n, c], i) =>
+        '<tr class="' + c + '"><th scope="row">' + n + '</th><td><i style="width:' + (t[p][i] / top * 78).toFixed(1) + '%"></i><span class="n">' + t[p][i] + '</span></td></tr>').join('') + '</tbody>'; }).join('');
+  };
+  $('accSeg').onclick = e => { const b = e.target.closest('button'); if (b) draw(b.dataset.p); };
+  draw('all'); }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
