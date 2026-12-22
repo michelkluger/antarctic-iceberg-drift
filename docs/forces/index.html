@@ -74,6 +74,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .ok { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); align-items: flex-start; }
+.why { margin: 0; padding-left: 16px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-2); } .why b { color: var(--ink); }
 .foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
 .foot a { color: inherit; }
 @media (max-width: 860px) { .app { flex-direction: column; height: auto; } .mapwrap { width: 100%; height: auto; max-width: none; } .panel { max-width: none; } }
@@ -107,6 +108,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     <div class="seg" role="group" aria-label="Background layer">
       <button id="bSpeed" aria-pressed="true">Drift speed</button>
       <button id="bSpread" aria-pressed="false">Spreading</button>
+      <button id="bCur" aria-pressed="false" title="Mean current at 15 m from drifting buoys, 2000–2017">Ocean current</button>
       <button id="bRaw" aria-pressed="false" title="Every daily position the fit used (153,244 fixes of free-floating bergs)" style="margin-left:auto">Raw tracks</button>
     </div>
     <div class="key">
@@ -115,13 +117,15 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div class="ramp"></div>
       <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
       <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction, one arrow per 240 km; full length = <span id="aref"></span> km/day or more</span></div>
-      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Faint: speed under 2× its error</div>
+      <div class="row"><svg id="faint" width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span id="faintTxt">Faint: speed under 2× its error</span></div>
     </div>
     <div class="card">
       <h2>Drop an iceberg</h2>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="sub">Start <select id="smon" class="sel" aria-label="Start month"><option value="0">Jan</option><option value="1">Feb</option><option value="2">Mar</option><option value="3">Apr</option><option value="4">May</option><option value="5">Jun</option><option value="6">Jul</option><option value="7">Aug</option><option value="8">Sep</option><option value="9">Oct</option><option value="10">Nov</option><option value="11">Dec</option></select></label>
         <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option value="365">1 y</option><option value="730">2 y</option><option value="1826">5 y</option><option value="3652">10 y</option><option value="7305">20 y</option></select></label>
+        <label class="sub">Berg <select id="bst" class="sel"><option value="0">drifting</option><option value="1">stuck for 3 months</option></select></label>
+        <label class="sub"><input type="checkbox" id="bSg" checked> Stop-and-go</label>
       </div>
       <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
       <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths from that point (underdamped SFI: drift bumps, flow along depth contours and shallow-water friction, fitted on 1978–2026). Forecasts were tested at 30 days.</div>
@@ -136,6 +140,16 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <svg id="wf" viewBox="0 0 400 56" role="img" aria-label="30-day forecast error: stays put, the previous map's model, this map's model"></svg>
       <div class="ok"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#0aac23"/><path d="M4 7.2 6.1 9.2 10 5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
         <span id="wfNote"></span></div>
+    </div>
+    <div class="card">
+      <h2>Why they move this way</h2>
+      <ul class="why">
+        <li><b>The ocean carries them.</b> Bergs move at 0.75–1.05 times the measured current, depending on the method.</li>
+        <li><b>They stop and go.</b> A freed berg covers about 0.6 times the usual distance for a month, and often sticks again. Of 450 real stuck bergs, 26% moved over 15 km in 90 days; this map's old rules gave 77%, stop-and-go gives 18%.</li>
+        <li><b>Long-stuck bergs leave in summer.</b> 2–5 times more often in October–March. We don't know why; sea-ice cover doesn't explain it.</li>
+        <li><b>Fast and slow spells come from around them.</b> Neighbouring bergs run ahead or behind together, and it fades in about four months. Berg size plays no part.</li>
+      </ul>
+      <div class="sub">Try it: drop a stuck berg near the coast, then switch stop-and-go off.</div>
     </div>
     <div class="foot">Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading); drop a berg: underdamped fit with 200 km bases. EPSG:3031. <a href="../">&larr; Animated tracks</a></div>
   </aside>
@@ -162,7 +176,7 @@ $('vStill').textContent = fmt(UV.err_still, 0);
     s += '<rect x="' + X(0) + '" y="' + y + '" width="' + (X(b) - X(0)) + '" height="13" rx="2" fill="' + (i === 2 ? 'var(--step)' : 'var(--ink-3)') + '"/>';
     s += '<text x="' + (X(b) + 5) + '" y="' + (y + 11) + '" font-size="11" fill="var(--ink)" font-family="var(--mono)">' + fmt(b, 0) + ' km</text>'; });
   $('wf').innerHTML = s;
-  $('wfNote').innerHTML = fmt(UV.forecasts) + ' forecasts. The 90% area holds <b>' + Math.round(100 * UV.in90) + '%</b> of real positions, including bergs that ran aground. The map adds: flow along depth contours (stronger March to August), slowing and grounding in shallow water, and damping of the drift where data is thin.'; }
+  $('wfNote').innerHTML = fmt(UV.forecasts) + ' forecasts. The 90% area holds <b>' + Math.round(100 * UV.in90) + '%</b> of real positions, including bergs that ran aground. The map adds: flow along depth contours (stronger March to August), slowing and grounding in shallow water, and damping of the drift where data is thin. These starts leave out bergs that turned out to be grounded; counting every start, the edge over "stays put" at 30 days is not clear for moving bergs.'; }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
@@ -177,6 +191,8 @@ const LAYERS = {
   speed: {arr: speed, max: pct(speed, 0.97), title: 'Drift speed, km per day', d: 0},
   spread: {arr: G.D, max: pct(G.D, 0.97), title: 'Spreading, km² per day (random wandering)', d: 0},
 };
+const CUR = MODEL.cur.map(a => a.map(v => v == null ? null : v / 10)), curSpeed = CUR[0].map((u, i) => u == null ? null : Math.hypot(u, CUR[1][i]));   // drifting buoys; null where none passed
+LAYERS.current = {arr: curSpeed, max: LAYERS.speed.max, title: 'Ocean current at 15 m, km per day (buoys, 2000–2017)', d: 0};   // same scale as drift speed, so the two compare
 let layer = 'speed';
 
 const cv = $('map'), ctx = cv.getContext('2d');
@@ -186,7 +202,7 @@ const toPx = (x, y) => [(x - cx + half) / (2 * half) * S, (cy + half - y) / (2 *
 const toKm = (px, py) => [px / S * 2 * half + cx - half, cy + half - py / S * 2 * half];
 function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 const PALS = {"speed":["#fffdcd","#eedf98","#d8c55f","#b8b22f","#8ea20b","#5f920c","#32801f","#0f6b2b","#10542c","#193b23","#172313"],"matter":["#feedb0","#faca90","#f5a773","#ee855e","#e26253","#ce4356","#b32e5f","#932063","#721a60","#4f1652","#2f0f3e"],"viridis":["#fde725","#bddf26","#7ad151","#44bf70","#22a884","#21918c","#2a788e","#355f8d","#414487","#482475","#440154"],"amp":["#f1edec","#e5cfc9","#dcb1a3","#d3957f","#ca775b","#c0583b","#b33826","#9d1926","#7f0e29","#5c0e21","#3c0912"],"cividis":["#fee838","#e5cf52","#c8b866","#aea371","#948e77","#7d7c78","#666970","#4f576c","#35456c","#083370","#00224e"]};   // perceptually even, colour-blind safe colour maps (cmocean, viridis family)
-const CHOICE = {speed: 'speed', spread: 'matter'};                  // default colour map per layer; the picker changes it
+const CHOICE = {speed: 'speed', spread: 'matter', current: 'speed'};                  // default colour map per layer; the picker changes it
 const darkBg = () => hex(css('--ocean')).reduce((a, b) => a + b, 0) < 384;   // dark theme: brighter = more, so fast flow stays visible
 const rampStops = () => darkBg() ? [...PALS[CHOICE[layer]]].reverse() : PALS[CHOICE[layer]];
 function rampRGB(t) { const s = rampStops(); t = Math.max(0, Math.min(1, t)) * (s.length - 1); const i = Math.min(s.length - 2, Math.floor(t)), f = t - i, a = hex(s[i]), b = hex(s[i + 1]); return a.map((v, k) => Math.round(v + (b[k] - v) * f)); }
@@ -222,7 +238,7 @@ function drawBase() {
   base = base && base.width === S * DPR ? base : Object.assign(document.createElement('canvas'), {width: S * DPR, height: S * DPR}); baseG = null;
   const b = base.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0);
   b.fillStyle = css('--ocean'); b.fillRect(0, 0, S, S);
-  const L = LAYERS[layer], arr = layer === 'speed' ? F.fx.map((fx, i) => fx == null ? null : Math.hypot(fx, F.fy[i])) : F.D, cell = G.step / (2 * half) * S;
+  const L = LAYERS[layer], arr = layer === 'current' ? curSpeed : layer === 'speed' ? F.fx.map((fx, i) => fx == null ? null : Math.hypot(fx, F.fy[i])) : F.D, cell = G.step / (2 * half) * S;
   const sm = document.createElement('canvas'); sm.width = sm.height = N; const sc = sm.getContext('2d'), img = sc.createImageData(N, N);
   const lo = hex(css('--seq-lo')), hi = hex(css('--seq-hi'));
   arr.forEach((v, i) => { if (v == null) return; const t = Math.max(0, Math.min(1, v / L.max)), row = N - 1 - Math.floor(i / N), o = 4 * (row * N + i % N);
@@ -242,8 +258,8 @@ function drawBase() {
   const sp = 3, maxLen = sp * cell * 0.9, vmax = pct(speed, 0.9), ink = css('--ink'), halo = css('--ocean');
   b.lineCap = 'round'; b.lineJoin = 'round';
   if (!raw) for (let iy = 0; iy < N; iy += sp) for (let ix = 0; ix < N; ix += sp) {
-    const fx = val(F.fx, ix, iy); if (fx == null) continue;
-    const fy = val(F.fy, ix, iy), s = Math.hypot(fx, fy), sd = val(F.sd, ix, iy); if (!s) continue;
+    const oc = layer === 'current', fx = val(oc ? CUR[0] : F.fx, ix, iy); if (fx == null) continue;
+    const fy = val(oc ? CUR[1] : F.fy, ix, iy), s = Math.hypot(fx, fy), sd = oc ? 0 : val(F.sd, ix, iy); if (!s) continue;
     const [px, py] = toPx(G.x0 + ix * G.step, G.x0 + iy * G.step);
     const len = Math.max(3, Math.min(1, s / vmax) * maxLen), ux = fx / s, uy = -fy / s;
     const x0 = px - ux * len / 2, y0 = py - uy * len / 2, x1 = px + ux * len / 2, y1 = py + uy * len / 2, h = Math.min(5, len * 0.45);
@@ -260,6 +276,7 @@ function drawBase() {
     $('k0').textContent = Y0; $('k1').textContent = (Y0 + Y1) / 2; $('k2').textContent = Y1;
     return;
   }
+  $('faint').parentNode.hidden = layer === 'current';
   $('keyTitle').textContent = L.title;
   for (const sw of $('pal').children) sw.setAttribute('aria-pressed', sw.dataset.p === CHOICE[layer]);
   document.querySelector('.ramp').style.background = 'linear-gradient(90deg,' + rampStops().join(',') + ')';
@@ -341,11 +358,13 @@ function runSim(x0, y0) {
   sim = {m0: +$('smon').value}; const F0 = forceAt(x0, y0, seasonOf(0)), s0 = dgAt(DG.sh, x0, y0, 0.001);   // start at the local steady velocity: (Gf + s Sf) v + F = 0
   const A0 = a + s0 * e, B0 = b + s0 * f, C0 = c + s0 * g, D0 = d + s0 * k, det = A0 * D0 - B0 * C0;
   const vx0 = -(D0 * F0[0] - B0 * F0[1]) / det, vy0 = -(-C0 * F0[0] + A0 * F0[1]) / det;
-  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(false), GD: Array.from({length: NP}, () => [false]), done: 0, C: [[x0, y0]], T: [0], S: new Float64Array(NP), x0, y0, t0: performance.now(), fixed: null};
+  const st0 = $('bst').value === '1';
+  sim = {m0: sim.m0, P: Array.from({length: NP}, () => [[x0, y0]]), V: Array.from({length: NP}, () => [vx0, vy0]), G: new Array(NP).fill(st0), GD: Array.from({length: NP}, () => [st0]), AG: new Array(NP).fill(st0 ? 90 : 0), RL: new Array(NP).fill(9999), sg: $('bSg').checked, done: 0, C: [[x0, y0]], T: [0], S: new Float64Array(NP), x0, y0, t0: performance.now(), fixed: null};
   $('scrubRow').hidden = false; $('scrub').max = DAYS;
   cancelAnimationFrame(anim); tick();
 }
-const GR = U.gr;
+const GR = U.gr, SG = U.sg, bin = (v, e) => { let k = 0; while (k < e.length && v >= e[k]) k++; return k; };   // SG: stop-and-go rules (scripts/export_stopgo.py)
+const warm = dd => { const m = (sim.m0 + Math.floor((15 + dd) / 30.44)) % 12; return m >= 9 || m <= 2 ? 1 : 0; };   // October to March
 function grBin(x, y) {                    // depth bin of the 50 km-smoothed seabed, read back from the shallow-water factor exp(-depth / 500 m)
   const s = dgAt(DG.sh, x, y, 0.001), hs = s >= 0.999 ? 0 : s <= 0.0005 ? 1e9 : -500 * Math.log(s);
   let k = 0; while (k < GR.edges.length && hs >= GR.edges[k]) k++; return k;
@@ -357,14 +376,16 @@ function advance(day) {                   // simulate only up to the day on scre
     for (let p = 0; p < NP; p++) { const path = P[p]; if (path.length !== dd + 1) continue;   // stopped earlier: left the data area
       let [x, y] = path[dd], [vx, vy] = sim.V[p];
       if (sim.G[p]) {                     // grounded: stays put until it breaks free (daily chance from the tracks, by depth)
-        if (rnd() < GR.pf[grBin(x, y)]) { sim.G[p] = false; vx = vy = 0; } else { path.push([x, y]); sim.GD[p].push(true); continue; } }
+        const q = grBin(x, y); if (rnd() < (sim.sg ? SG.pf[q][warm(dd)][bin(sim.AG[p], SG.age)] : GR.pf[q])) { sim.G[p] = false; sim.AG[p] = 0; sim.RL[p] = 0; vx = vy = 0; } else { sim.AG[p]++; path.push([x, y]); sim.GD[p].push(true); continue; } }
+      const xd = x, yd = y;
       for (let s = 0; s < SUB; s++) { const F = forceAt(x, y, sn), g1 = gauss(), g2 = gauss(), sw = dgAt(DG.sh, x, y, 0.001);
         const ax = F[0] + (a + sw * e) * vx + (b + sw * f) * vy, ay = F[1] + (c + sw * g) * vx + (d + sw * k) * vy;
         vx += ax * h + sh * l11 * g1; vy += ay * h + sh * (l21 * g1 + l22 * g2);
         const nx = x + vx * h, ny = y + vy * h;
         if (landAt(nx, ny)) { vx = 0; vy = 0; } else { x = nx; y = ny; } }   // runs aground at the coast; can drift off again if pushed seaward
+      if (sim.sg && sim.RL[p] < 30) { const nx = xd + SG.slow * (x - xd), ny = yd + SG.slow * (y - yd); [x, y] = landAt(nx, ny) ? [xd, yd] : [nx, ny]; }   // just freed: slow for a month
       sim.V[p] = [vx, vy];
-      if (sample(x, y)) { path.push([x, y]); sim.G[p] = rnd() < GR.pg[grBin(x, y)]; sim.GD[p].push(sim.G[p]); } }
+      if (sample(x, y)) { path.push([x, y]); const q = grBin(x, y); sim.G[p] = rnd() < GR.pg[q] * (sim.sg ? SG.rr[q < 3 ? 0 : 1][bin(sim.RL[p], [30, 90])] : 1); sim.RL[p]++; sim.GD[p].push(sim.G[p]); } }
     // typical berg: the path with the smallest running distance to the others (to up to 50 of them each day); a real path, so smooth and at sea
     const alive = []; for (let p = 0; p < NP; p++) { if (P[p].length > dd + 1) alive.push(p); else sim.S[p] = Infinity; }
     const ref = alive.filter((_, i) => i % Math.ceil(alive.length / 50) === 0); let best = -1, bs = Infinity;
@@ -457,22 +478,24 @@ function resize() {
 const qs = new URLSearchParams(location.search); if (qs.get('theme')) document.documentElement.dataset.theme = qs.get('theme');
 if (qs.get('view')) setTimeout(() => { document.querySelector('[data-view="' + qs.get('view') + '"]').click(); if (qs.get('k')) show(qs.get('k')); }, 30);
 if (PALS[qs.get('pal')]) CHOICE[qs.get('layer') === 'spread' ? 'spread' : 'speed'] = qs.get('pal');
-if (qs.get('layer') === 'spread') { layer = 'spread'; $('bSpeed').setAttribute('aria-pressed', false); $('bSpread').setAttribute('aria-pressed', true); }
+if (qs.get('layer') === 'spread' || qs.get('layer') === 'current') { layer = qs.get('layer'); $('bSpeed').setAttribute('aria-pressed', false); $(layer === 'spread' ? 'bSpread' : 'bCur').setAttribute('aria-pressed', true); }
+if (qs.get('stuck')) $('bst').value = '1'; if (qs.get('sg') === '0') $('bSg').checked = false;
 new ResizeObserver(resize).observe(cv);
 if (qs.get('dur')) $('dur').value = qs.get('dur');
 const at = location.hash.match(/^#at=(-?\d+),(-?\d+)/); if (at) setTimeout(() => { if (qs.get('dur')) $('dur').value = qs.get('dur'); runSim(+at[1], +at[2]); if (qs.get('end')) sim.t0 -= 1e6; }, 50);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { overlay = null; drawBase(); draw(); });
+const marks = () => { for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread'], ['bCur', 'current']]) $(id).setAttribute('aria-pressed', !showRaw && layer === l); };
 $('bRaw').onclick = async () => {
   showRaw = !showRaw; $('bRaw').setAttribute('aria-pressed', showRaw);
-  $('bSpeed').setAttribute('aria-pressed', !showRaw && layer === 'speed'); $('bSpread').setAttribute('aria-pressed', !showRaw && layer === 'spread');
+  marks();
   if (showRaw && !RAW) { $('bRaw').textContent = 'Loading…'; const j = await (await fetch('tracks.json')).json(); RAW = j.tracks; RAWY = j.year; $('bRaw').textContent = 'Raw tracks'; }
   drawBase(); draw();
 };
 if (qs.get('raw') === '1') $('bRaw').click();
-for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread']]) $(id).onclick = () => {
+for (const [id, l] of [['bSpeed', 'speed'], ['bSpread', 'spread'], ['bCur', 'current']]) $(id).onclick = () => {
   showRaw = false; $('bRaw').setAttribute('aria-pressed', false);
-  layer = l; $('bSpeed').setAttribute('aria-pressed', l === 'speed'); $('bSpread').setAttribute('aria-pressed', l === 'spread'); drawBase(); draw(); };
-const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('dur').onchange = rerun;
+  layer = l; marks(); drawBase(); draw(); };
+const rerun = () => { if (sim) runSim(sim.x0, sim.y0); }; $('dur').onchange = rerun; $('bst').onchange = rerun; $('bSg').onchange = rerun;
 const PNAME = {speed: 'cmocean speed', matter: 'cmocean matter', viridis: 'viridis', amp: 'cmocean amp', cividis: 'cividis'};
 for (const p in PALS) { const sw = document.createElement('button'); sw.dataset.p = p; sw.title = PNAME[p]; sw.setAttribute('aria-label', PNAME[p]);
   sw.style.background = 'linear-gradient(90deg,' + PALS[p].join(',') + ')'; $('pal').appendChild(sw); }
@@ -485,7 +508,7 @@ cv.addEventListener('mousemove', e => {
   const ix = Math.round((x - G.x0) / G.step), iy = Math.round((y - G.x0) / G.step), fx = val(F.fx, ix, iy), tip = $('tip');
   if (fx == null) { tip.hidden = true; return; }
   const fy = val(F.fy, ix, iy);
-  tip.innerHTML = NAME[cur] + '<br>drift ' + fmt(Math.hypot(fx, fy), 1) + ' ± ' + fmt(val(F.sd, ix, iy), 1) + ' km/day<br>' + dirName(fx, fy) + '<br>spreading ' + fmt(val(F.D, ix, iy)) + ' km²/day<br>sea ice in ' + MONTHS[MON] + ' (avg) ' + Math.round(100 * iceAt(x, y, MON)) + '%' + (cur === 'all' ? '<br>' + val(G.near, ix, iy) + ' positions within 150 km' : '');
+  tip.innerHTML = NAME[cur] + '<br>drift ' + fmt(Math.hypot(fx, fy), 1) + ' ± ' + fmt(val(F.sd, ix, iy), 1) + ' km/day<br>' + dirName(fx, fy) + '<br>spreading ' + fmt(val(F.D, ix, iy)) + ' km²/day' + (val(CUR[0], ix, iy) == null ? '' : '<br>ocean current ' + fmt(val(curSpeed, ix, iy), 1) + ' km/day') + '<br>sea ice in ' + MONTHS[MON] + ' (avg) ' + Math.round(100 * iceAt(x, y, MON)) + '%' + (cur === 'all' ? '<br>' + val(G.near, ix, iy) + ' positions within 150 km' : '');
   tip.hidden = false; const w = tip.offsetWidth;
   tip.style.left = (mx + 14 + w > r.width ? mx - w - 14 : mx + 14) + 'px'; tip.style.top = (my + 14) + 'px';
 });
