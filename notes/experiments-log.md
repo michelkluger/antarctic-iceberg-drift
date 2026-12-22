@@ -242,3 +242,459 @@ Runs: scripts/runs/run_three.sh, log out/forces/three_run.log, pairs out/forces/
 ## Trees on 2010-13 at 7/30/90 d (2026-12-14 20:11)
 - Fast rerun: 4 horizons in parallel (OMP_NUM_THREADS=2 each), no `cloud` (cloud only adds areas; points identical). 3.5 min wall vs ~20 min. Check: A 7 d rerun = saved file (same starts, max point diff 0.0 km); original A file with clouds restored.
 - B, best trees vs best SFI (mtc10), median km: 7 d moving 22.7 vs 21.5 (CI -3.3..+0.6), stuck 3.2 vs 3.0; 30 d moving 61.8 vs 63.2 (CI -4.8..+8.2), stuck 6.1 vs 4.5 (CI -4.0..-0.4, SFI better); 90 d moving 169.9 vs 154.2 (CI -30.7..+2.8), stuck 12.8 vs 7.0 (CI -25.3..-1.5, SFI better). B tree files have no clouds.
+
+
+## Pre-registration: stop-and-go release and current map (written 2026-12-22, before any 2010-13 / 1992-99 run of these versions)
+- sg = best SFI + hdur + relseason + reground + relslow=0.6 (0.6 = measured distance of just-released vs long-moving bergs in the same cell; scan on 2014-17 flat over 0.5-0.75).
+- c1 = drift map refitted with the drifter current (ridge 1), best 30-day map variant on 2014-17; already worse there at 90 d.
+- Helps if moving-berg energy is better at 30 AND 90 d in BOTH 2010-13 and 1992-99, family CI < 0 in at least one, stuck bergs not significantly worse. Then pool 50/50 with trees, no tuning.
+- Code: options in scripts/experiments.py (drifter, dump, fitonly, relseason, reground, relslow), the rest in scripts/stopgo/, forecasts in out/forces/stopgo/.
+
+
+## Results: ideas screened on saved forecasts (2026-12-22)
+Energy score = quality of the whole cloud, lower is better. Windows A 2014-17, B 2010-13, C 1992-99. All three were used before.
+
+| Idea | Script | Result | Verdict |
+|---|---|---|---|
+| **50/50 pool of SFI and trees paths** (moving; stuck keep SFI) | pool_check.py | Energy vs SFI A/B/C: 7 d -3.6/-5.3/-6.2%, 30 d -4.7/-6.6/-7.2%, 90 d -3.9/-5.0/-8.3%, all 9 CIs < 0. Better than trees in 9 of 9, significant in 5. Median 30 d 46.4 / 57.6 / 52.4 km. 90% area holds 88-94% | **Keep** as forecast; explains nothing |
+| Nearby bergs' miss 30 d earlier | first screen, not kept | Correlation 0-0.1 | Dead end at 30 d |
+| Same, 90 d | weak2.py | +0.19 (-0.00 to +0.31) | Open |
+| Berg's own earlier miss | weak2.py | 0.16 at 30 d, 0.32 at 90 d; correction -6.9 km (-10.6 to -1.2) at 90 d | **Next** |
+| Average of 4 boosters | first screen, not kept | No clear gain over trees | No gain |
+| Adversary (classifier real vs simulated) reweights paths | screen1.py | AUC 0.58-0.74 moving, 0.75-0.998 stuck; no steady gain | No gain; showed stuck paths sit at exactly 0 km |
+| 1-4 km endpoint noise, stuck | screen2.py | B better, C worse | No gain |
+| Break-free chance x 0.5, stuck | screen3.py | 90 d better in B and C | Not adopted: hides the stop-and-go error below |
+
+
+## Results: why bergs stop and go (2026-12-22, why.py, why2.py, creep.py)
+- Stuck bergs that move > 15 km in 90 d really travel 35 / 28 / 26 km (A/B/C); SFI says 80 / 79 / 58.
+- Same place and depth: just-released bergs stop again within 30 d in 30% of cases, long-moving bergs 21% (difference CI +4 to +14 points).
+- Chance to move > 25 km in 30 d falls with time stuck: 18% (< 30 d) to 2% (> 1 y).
+- Bergs stuck 90+ d leave 2-5x more often in Oct-Mar than Apr-Sep at the same ice cover; ice cover itself has no effect. Cause unknown.
+- Grounded bergs hold firm: creep is 0-2% of the drift-map speed.
+
+
+## Results: weak spots of SFI (2026-12-22, weak.py, weak2.py; many groups looked at)
+- Shelf and slope < 1000 m: too slow (350-1000 m real/simulated 1.28 [0.99, 1.38] at 30 d); 26% of paths stay frozen vs 16% of bergs.
+- Deep > 3000 m: real bergs end up further east in all 8 region/season groups (+11 to +48 km per 30 d, mostly n.s. one by one); 35% of the loss from 23% of forecasts.
+- Trees help most in Sep-Nov > 3000 m (-18%), hurt in Mar-May at 1000-3000 m (+18%).
+
+
+## Results: stop-and-go and current map (2026-12-22, final.py)
+| Version | Moving 30 d A/B/C | Moving 90 d A/B/C | Stuck | Verdict |
+|---|---|---|---|---|
+| Stop-and-go (sg) | -0.27 / -0.41* / +0.14 | -2.30* / -2.02 / -1.69 | Better in 9 of 9, 8 significant | **Fails the rule** (C 30 d +0.3%); kept as physics option |
+| Current in the map (c1) | -0.51 / -1.30 / -2.39* | **+3.06*** / -3.37 / -7.04 | B slightly worse* | Not adopted |
+| sg + trees pool | -4.9 / -6.9 / -7.2% | -4.9 / -5.6 / -9.0% | as sg | Best until the no-refit current below |
+
+(* family CI excludes 0; first two rows in km of energy score.)
+- Season of release alone: no gain on A at 30 d (not tested elsewhere). Stronger ridge towards the current (3, 10, 30): worse on A.
+- Freed bergs still go too far at 90 d: 71 / 78 / 49 km vs 35 / 28 / 26 real. Stuck 90% areas slightly small at 7-30 d (83-89% in A, B).
+- 0.6 was measured on data that includes the test years.
+- Deep-ocean explanation not confirmed: adding the current barely cuts the eastward miss on A (30 d +11.6 -> +7.8 km; 90 d +47 -> +45).
+
+
+## Follow-up: how fast do bergs follow the current? (2026-12-22, curr_why.py)
+- Inside the SFI fit: 1.01 / 1.05 / 0.86 x the drifter current (A/B/C), turned 2-9 deg. No error bars.
+- Direct check, 10-day berg velocity against the drifter mean current (4,283 fixes, 57 families): **0.75 (0.70-0.81)**, turned +8 deg (+7 to +10), explains 32%. Same in 1978-2013 (0.76) and 2014-26 (0.72). By depth: 0.63 shelf, 0.65 slope, 0.79 deep.
+- So "one to one" is too strong: 0.75 to 1.05 depending on the method. A noisy mean current biases the direct number low.
+- Why the current map hurts A at 90 d: the harm comes from starts OUTSIDE the drifter coverage (+3.5, CI +0.7 to +5.3; 0-60E +14.3); inside it is -3.2 (n.s.). At 30 d starts inside gain -9.4 / -12.4 / -8.8 (only C significant).
+
+
+## Pre-registration: current map only where it was measured (written 2026-12-22, before the runs)
+- Post-hoc idea: the coverage split was seen on A, B and C.
+- hy = base map everywhere, c1 map blended in within ~100 km of drifter coverage (19 / 15 / 31% of the grid). hyg = hy + stop-and-go, frozen settings. No tuning.
+- Helps if moving-berg energy beats the base at 30 and 90 d in all three windows, family CI < 0 in at least two of the six, none significantly worse.
+
+
+## Results: current map only where measured (2026-12-22, blend.py, final.py)
+Energy change vs best SFI, moving bergs, A/B/C; * family CI excludes 0.
+
+| Version | 30 d | 90 d | Verdict |
+|---|---|---|---|
+| hy: blended map, other terms refitted | -0.9 / -1.8 / -3.9*% | **+2.3*** / -1.4 / -4.6% | **Fails** (A 90 d worse) |
+| hyg: hy + stop-and-go | -1.4 / -2.4 / -3.7*% | +0.2 / -2.5 / -6.3*% | Fails (A 90 d not better) |
+
+- Why: at 90 d the loss sits on bergs that never come near drifter coverage (A +3.9, CI +0.9 to +5.9; B +2.8, CI +0.3 to +4.3). Starts inside coverage gain (A -8.3*, B -39 n.s., C -23*). The refit had changed the other terms by about 11%, and that acts everywhere.
+
+
+## Pre-registration + results: same map, no refit (2026-12-22)
+- hyk = blended map, all other terms kept from the base fit; hykg = hyk + stop-and-go (frozen). Post-hoc idea, seen on all windows. Rule as above: better at 30 and 90 d in all three windows, CI < 0 in at least two of six, none significantly worse.
+
+| Version | 30 d | 90 d | Verdict |
+|---|---|---|---|
+| hyk | -0.8 / -2.6 / -1.8% | -0.5 / -4.2 / -2.5% | Better in 6 of 6, none significant: **fails** |
+| **hykg** | -1.4 / -3.4 / -1.5% | -2.3* / -5.3* / -3.7*% | **Passes. Best physics-only model** |
+| **hykg + trees pool** | -5.6* / -8.6* / -8.2*% | -5.2* / -7.8* / -10.3*% | **Best forecast so far** |
+
+- hykg stuck bergs: -3.7 / -6.7 / -6.3% at 30 d, -2.3 (n.s.) / -7.3 / -12.2% at 90 d.
+- hykg + trees medians, moving: 30 d 46.6 / 57.3 / 52.3 km, 90 d 105.5 / 146.4 / 112.6 km; 90% area holds 90-94%.
+- Not run at 7 d. Needs fixes after 15 Oct 2026 for a clean test.
+
+
+## Pre-registration + results: berg memory (2026-12-22, memory.py)
+- Shift a moving berg's cloud by a x its own miss from the latest forecast that had already ended (at most 60 d old). a picked on A: 0.05 at 30 d, 0.10 at 90 d. Rule: 90-day energy better in both B and C, CI < 0 in at least one.
+- Bergs with a usable past miss (54-80% of moving starts): 90 d B -4.57 (-7.53 to -2.20), C -4.64 (-9.25 to -0.57); 30 d B -0.73*, C -0.59*. **Passes.**
+- Over all moving starts: 90 d -0.6* / -1.8* / -1.9*%.
+- Why: the miss repeats along the forecast direction (+0.11 at 30 d, +0.16 at 90 d, both CI > 0), less clearly across it (+0.04, +0.11, CI touches 0). So a berg stays faster or slower than the model thinks for a while. **Cause: its surroundings, not the berg (see pace.py below).**
+- Not yet combined with hykg.
+
+
+## Code notes (2026-12-22)
+- experiments.py: new options checked on B at 30 d: paths identical to the runs above with stop-and-go and without it (0.0 km). Data paths now come from the script's own folder, not OUT_DIR.
+- Trees with clouds for B: out/forces/detail_x_B_mc_treesplushistcloud_past*.npz.
+
+
+## Next
+1. Berg memory + hykg + trees, frozen, on fixes after 15 Oct 2026.
+2. ~~Learn the local fast/slow state from nearby bergs~~ Done 2026-12-22 (neighbours.py): adds nothing over the berg's own past miss.
+3. Freed bergs still go too far at 90 d; shelf bergs still freeze too often.
+
+
+## Results: whose pace is it, the berg's or the water's? (2026-12-22, pace.py, diagnosis written down before the run)
+- Not rerun: size, depth, sea ice (monthly, daily, locked in ice) as causes of pace. Already tested (paper 5.10): 0-0.9% explained.
+- pace = log(real / forecast 30-day travel), moving bergs, hykg model; 3,285 forecasts, 122 bergs, 79 families. Correlation of pairs:
+
+| Pair | Correlation (95% CI) |
+|---|---|
+| Same berg, 30-60 d apart | +0.11 (+0.03 to +0.19) |
+| Same berg, 60-120 d | +0.08 (+0.04 to +0.16) |
+| Same berg, 120-240 d | +0.03 (-0.01 to +0.09) |
+| Same berg, > 240 d | +0.01 to +0.02, n.s. |
+| Same berg, 60-365 d, still within 200 km | +0.15 (+0.06 to +0.27) |
+| Same berg, 60-365 d, moved > 500 km | -0.01 (-0.03 to +0.02) |
+| **Other bergs within 200 km, same time** | **+0.19 (+0.11 to +0.45)** |
+| Other bergs within 200 km, 30-120 d apart | +0.07 (+0.01 to +0.20) |
+| Pieces of the same parent, elsewhere | -0.01 (-0.02 to +0.11) |
+
+- Mean pace of a berg vs its length: rank correlation -0.06 (p 0.57, 97 bergs).
+- **Verdict: the pace belongs to the surroundings, not the berg.** It fades in about 4 months, is lost once the berg moves 500 km, and neighbours share it. "Each berg keeps its own pace" was wrong. Currents are the first suspect; wind and ice are not ruled out by this test (monthly current anomalies from GLORYS, wind and sea ice gave no forecast gain before).
+
+
+## Force map (2026-12-22, branch physics-map in C:/Users/miche/iceberg-map, not committed)
+- New: stop-and-go rules in "Drop an iceberg" (on/off), stuck start, ocean-current layer, "why" card. Rules from scripts/export_stopgo.py, all years.
+- Check on 450 real stuck bergs, 90 d: moved > 15 km 26%, typical 30 km. Old map rules 77%, 76 km. Stop-and-go 18%, 43 km (414 starts inside the data area; rates use the same years, so in-sample).
+
+
+## Force map accuracy card (2026-12-22, card.py, no new runs)
+- Old card (60 vs 78 km, 87%) predated stop-and-go and used look-ahead starts. Replaced with hykg vs stays put, moving bergs, fair starts.
+- Median miss, model vs stays put, 95% CI of the difference over families: 30 d A 49.3 vs 63.0 (-22.9 to +0.1), B 62.0 vs 89.7 (-40.5 to -4.6), C 58.0 vs 77.4 (-31.0 to -9.4); 90 d A 109.1 vs 171.6 (-95.8 to -12.2), B 149.0 vs 266.7 (-175.6 to -29.5), C 123.6 vs 192.6 (-126.1 to -37.8). Pooled 55.6 vs 73.4 and 123.9 vs 203.0.
+- Stuck bergs: no gain over stays put. 90% area holds 76-87% of moving bergs.
+- hykg was not run on 2018-26; an earlier SFI tied there (50.7 vs 50.2 km, 30 d).
+
+
+## Results: do nearby bergs' recent misses help? (2026-12-22, neighbours.py, rule written before the run)
+Finished 30-day misses from the last 120 days, moving bergs, hykg. Energy change, settings picked on A:
+
+| Source (best form: shift) | 30 d A / B / C | 90 d A / B / C |
+|---|---|---|
+| Own past | -0.3 / -1.0 / -0.6% | -0.3 / -1.2 / -0.6% |
+| Other bergs only | -0.1 / -0.3 / 0.0% | -0.4 / -0.2 / +0.2% |
+| Own + nearby | -0.3 / -1.2 / -0.6% | -0.6 / -1.2 / -0.4% |
+
+- Other bergs only: fails (C 90 d worse). Own + nearby passes the rule as written, but is no better than own alone, so the gain is the berg's own memory. **Do not add neighbours.** Only 32-60% of starts have another berg's finished miss within 200 km.
+- Leftover error (mean miss, A/B/C): 30 d along the predicted direction 57/71/59 km, across it 33/39/35; 90 d 139/180/146 vs 70/92/66. The worst 10% of forecasts hold 32-35% of all miss. Bergs that stopped (< 15 km) hold only 2-7%.
+- **Reading: how far a berg goes is harder to get right than which way.** Open lead: currents changing over days to weeks. Monthly GLORYS gave no gain; daily currents and satellite sea level have not been tried.
+
+
+## Results: do currents that change day to day explain the misses? (2026-12-22, daily_currents.py, rule written before the download)
+Data: GLORYS daily, 0.25 deg, 108 m, 2010-2017 (raw/currents_daily, scripts/get_currents_daily.py; time strips, ~50 min). hykg, moving bergs. Energy change when the forecast is shifted by b x the summed anomaly:
+
+| Currents used | b | 30 d A / B | 90 d A / B |
+|---|---|---|---|
+| Real, whole window (best case) | 0.25 | +1.2 / +1.0% (worse) | +1.4 / +2.0% (worse) |
+| Real, whole window | 0.5 | +4.6 / +4.8% | +5.8 / +7.3% |
+| Wrong year (placebo) | 0.5 | +4.2 to +7.8% | +4.1 to +8.6% |
+
+- **Fails at step 1:** best b is 0. Even the real currents help no more than a wrong year's. Miss vs anomaly correlation: +0.04 / +0.03 at 30 d, +0.02 / -0.01 at 90 d.
+- Step 2 (start-day currents only) was not needed; it was run in the same script and also picks b = 0.
+- Control (daily_check.py, added after the fail): the pipeline is right. Drifting buoys follow the same anomalies (slope 0.75, corr 0.45; gone at +-60 days).
+- Bergs along their REAL path, 10-day moves: slope 0.31 (0.19 to 0.44), corr 0.14, so the anomalies explain about 2% of the leftover motion. Mean current: corr 0.57.
+- Average current as a correction (daily_mean_look.py, exploratory): no steady gain (b 0.2: A +1.3 / +4.0%, B -0.5 / +1.2%). The drift map already holds it.
+- **Reading: bergs feel the changing currents only weakly, and the forecast path is too uncertain to use them.** Not separated: bergs too big and deep to follow eddies, or the ocean model placing eddies wrongly (few observations under sea ice; buoy corr drops to 0.29 south of 65S).
+- Limits: no 1992-99 check; one depth; 0.25 deg misses the smallest eddies; satellite sea level not tried.
+
+
+## Literature round before the sea-ice motion test (2026-12-22)
+See notes/literature-drift-physics-2026-12-22.md. Refined hypothesis: bergs move with the ice only in dense pack (>= 86%), April-October; diagnosis on real paths first. Data found: OSI-455 ice motion 1991-2020, open, ~1.3 GB. Not run yet.
+Broad follow-up (OpenAlex, ~200 papers by abstract): ranking of 10 ideas and the dropped list in notes/idea-ranking-2026-12-22.md. New top idea: coastal fast ice holds stuck bergs until summer.
+
+
+## One idea at a time: coastal ice, drifting ice, keel, jumps, tides, pressure (2026-12-22)
+Rules written before each run in scripts/stopgo/PREREG.md. Forecast baseline = hykg (SFI + stop-and-go + mean current), moving bergs unless said.
+
+| Idea | Script | Result | Verdict |
+|---|---|---|---|
+| 1 Coastal (fast) ice holds stuck bergs | fastice_grid.py, fastice.py | Held bergs leave 0.44x as often [0.27, 0.66], but ice from other years does the same (0.48x), breakup does not release them (1.17x [0.55, 2.28]) and bergs with no coastal ice nearby show the same summer effect (2.03x) | Not supported: it is the place. Summer release still unexplained |
+| 3 Dense drifting ice carries bergs | icemotion_grid.py, icemotion.py | 10-day leftover motion vs ice 100-250 km away: corr +0.46 [0.42, 0.50] in dense ice Apr-Oct, +0.38 Nov-Mar dense, +0.23 loose, +0.15 open; wrong year +0.02. Satellite-only the same (+0.44) | **Supported** |
+| 3 as best case forecast | ice_forecast.py | Real ice motion: 30 d -3.5 / -2.7 / -2.3%, 90 d -1.9 / -1.1 / -0.9% (2014-17 / 2010-13 / 1992-99); starts mostly in dense ice -8.1 / -6.1 / -4.8% at 30 d. Next year's ice: +4 to +6% worse at 30 d | **Passes** (CIs: 2010-13 touches 0, 1992-99 30 d clear) |
+| 3 from ice seen before the start | ice_forecast.py | 0 at 30 d, -0.0 / +0.1 / +0.2% at 90 d | Fails: no memory to use |
+| 3 with real ice for the first 10 days | ice_forecast.py | 30 d: -1.0% in all three, all CIs below 0 (dense -2.2 to -2.4%); 90 d about 0 | Upper limit of a weather forecast |
+| 5 Wind acts through dense ice | icemotion.py | Leftover corr with wind +0.38 dense, +0.19 loose, +0.09 open. With ice motion in the same fit wind drops to slope 0.06, ice 0.41 | **Supported**: wind moves the ice, the ice moves the berg |
+| 2 Keel depth from the berg's own past | keel.py | Deep vs shallow history, same cell: stop 1.21x [0.92, 1.96]; same depth band 1.00x | Not supported. Weak gauge, no thickness data. Unplanned: B bergs stop less (0.64x), C more (1.55x) |
+| 4 Misses are tracking jumps or breakups | keel.py, stale.py | Suspicious cases hold 68 / 57 / 19% of the worst misses, rule needs > 25% in all. Many tracks freeze then leap (2001-06, 2015-19), but frozen positions are 4-6 km from the ice centre's own. Breakups about 1% | Fails: leaps catch up, end positions are fine |
+| 6 Spring tides free bergs | keel.py | 655 releases, spring-neap p 0.085, moon tilt p 0.98 | Not supported |
+| 8 Air pressure push | icemotion.py | Across-wind part in open water +0.10, corr 0.13 (rule 0.2); it points left, as ordinary turning does | Not supported. Wind used as stand-in, no pressure data |
+
+Not run: 7 coastal current by year (daily currents already contained it and failed), 9 satellite sea level, 10 seamounts.
+Data: NIC ice charts NSIDC G10013 2003-2023 (coastal-ice code only from 2005; 25 charts dropped), 1.7 GB raw/nic_charts; OSI-455 1991-2020, 2.1 GB raw/icemotion. The finer coastal-ice maps (Fraser 2020) need an email address, not requested.
+Caution: all three windows were used before. Corr 0.46 means about a fifth of the leftover 10-day motion in dense ice. Berg and ice may partly share the same current. Length is missing for most moves (252 with 20-40 km: +0.51; 166 over 40 km: +0.33), so the giant-berg claim by size rests on few cases.
+
+Written up 2026-12-22: paper sections 5.29 (wind -> pack ice -> iceberg) and 5.30 (seven explanations that failed, including daily currents and neighbours), plus abstract, data, limitations and references. Force map cards: https://github.com/michelkluger/antarctic-iceberg-drift/pull/26.
+Next: feed a real weather forecast through the ice (upper limit about 1% of the 30-day score); summer release still unexplained.
+
+
+## Why do long-stuck bergs leave in summer? Melting (2026-12-22)
+Rules in scripts/stopgo/PREREG.md; code summer.py, heat.py, scripts/get_temp_monthly.py (GLORYS monthly temperature 1993-2025, raw/temp_monthly.npz).
+
+| Check | Result | Verdict |
+|---|---|---|
+| Still > 15 km away 60 d later | Oct-Mar 86%, Apr-Sep 90% | Pass (rule 80%) |
+| Ice centre (NIC) also moved > 15 km | Oct-Mar 47% of 87, Apr-Sep 33% of 24 | **Fail** (rule 70%). NIC often repeats an old position, so it cannot settle the rest |
+| Season ratio using NIC positions only | 5.4x (76/1146 vs 15/1210); BYU on the same starts 3.8x | Summer effect is in both sources, but NIC may also update more in summer |
+| Same-day jumps around Antarctica (post-hoc) | 12 dates in 2000-2018, up to 9 families in 5 days; 7% and 6% of leavers | Real artefact, too small: ratio 2.66 [1.81, 3.88] without them |
+| Month of leaving | Peak December (6.7%), January 4.6%, October already 2.8% vs 0.4-1.3% Jul-Sep | Against melting, which predicts January-April: water at the bergs is warmest in February and still at freezing in October-November |
+| Warm vs cold third, same place and month, 0-100 m | 1.56x [0.96, 2.48]; to 2008 2.23x, 2009+ 1.32x; heat two years LATER 2.29x [1.23, 6.18] | **Not supported** (rule > 1.5 with CI above 1; placebo does better) |
+| Same at 200 m | 1.44x [0.78, 2.81]; 2009+ 0.95x | Not supported |
+
+The heat test was exploratory because the ice-centre check missed its rule. Summer release stays unexplained. Consequence to check: if part of the releases are tracking errors, the stop-and-go release rates are too high.
+Also: outdated "daily eddies, tides" sentence deleted from paper section 7 (and the note pointing to it). Force map forecast card redrawn as bars with boosted trees (card2.py): moving bergs, median km stays put / trees / equation / both: 30 d 73.4 / 53.9 / 55.6 / 51.1, 90 d 203.0 / 132.1 / 123.9 / 118.4. Equation minus trees not significant (30 d -1.9 to +4.4, 90 d -17.3 to +1.3); both together beat each. https://github.com/michelkluger/antarctic-iceberg-drift/pull/27
+The bars were replaced by four targets of real forecasts (card2.py OUT.json writes docs/forces/misses.json): https://github.com/michelkluger/antarctic-iceberg-drift/pull/28
+The targets were then replaced by three charts that enlarge on hover (same pull request): one real berg, share within a distance, progress by version (card_charts.py, card_progress.py).
+
+
+## Old SFI vs new SFI vs trees, all scored the same way (2026-12-22, table.py)
+Old = mtc10; new = stop-and-go + current (stop-and-go only at 7 d). Median miss km, cloud-median point for all (earlier tables scored trees with another point, so tree numbers differ).
+Moving, old / new / trees: 2014-17 7 d 16.9/16.6/16.5, 30 d 49.4/49.3/51.6, 90 d 111.2/109.1/124.5; 2010-13 21.4/20.8/21.6, 63.3/62.0/61.7, 154.2/149.0/164.4; 1992-99 16.1/16.1/15.1, 58.5/58.0/53.4, 125.6/123.6/120.9.
+Stuck: 2014-17 0.0/0.0/0.8, 4.1/4.1/5.2, 8.2/8.2/15.2; 2010-13 3.0/3.0/3.2, 4.5/4.5/6.2, 7.0/6.7/14.8; 1992-99 0.0/0.0/0.2, 0.0/0.0/1.3, 0.0/0.0/4.0.
+New vs old median: 0 to -3% moving, never significant (family CIs cross 0). New vs trees: moving ties except 1992-99 7 d (trees better, CI just touches 0); stuck: new SFI better in 8 of 9, tie in 2010-13 7 d.
+90% area coverage, old -> new: moving 73-89 -> 76-87%; stuck 91-98 -> 83-97% (7-30 d in 2010-13 / 2014-17 now 83-89%).
+Not run with the new version: 1 year, 6 months.
+
+
+## Are the releases of stuck bergs real? Radar images, judged blind (2026-12-22)
+Rules in PREREG.md (written after counting coverage, before opening images). Code: radar_cases.py, radar_chips.py, radar_labels.json (saved before the key was read), radar_score.py, radar_jump.py. Sentinel-1 crops 120 km wide around the resting place, from Microsoft Planetary Computer (open, no login), in raw/radar_chips. 110 cases since Oct 2014: 52 leavers (stuck >= 90 d, then > 25 km in 30 d), 58 stayers. One judge (Claude), by eye.
+
+| Check | Result |
+|---|---|
+| Control: clear stayers still there | 53 of 53 (rule >= 85%): the judging can be trusted |
+| Clear leavers really gone | **21 of 41 = 51% [37%, 65%]**; rule < 60% = many releases are tracking errors |
+| Leavers with no berg at the listed place even before | 7 of 52 (stayers 4 of 58; some positions lie on islands or fast ice) |
+| Real share by season | Oct-Mar 64% [45, 81] (16/25), Apr-Sep 31% [12, 53] (5/16) |
+| Season ratio since Oct 2014 | BYU 3.7x; corrected with the radar shares about 5.8x (wrong-place cases counted as false; small numbers) |
+| Cluster | 7 false releases in Oct 2018 alone, the same-day batch seen before |
+
+"Gone" includes 6 bergs that moved about 10-22 km and stayed inside the crop; without them 37%.
+Exploratory: the share of the move made in one step separates false from real releases with AUC 0.96 (median 0.95 false, 0.14 gone); a plain jump size does worse (0.79). Threshold not yet chosen or tested on other data.
+Meaning: summer release is real and stronger than thought. The stop-and-go release rates are about twice too high since 2014, and stuck-berg scores and the "26% of real stuck bergs moved > 15 km in 90 days" on the force map include false moves. Earlier tests of why bergs leave (coastal ice, tides, keel, melting) used these mixed releases and may have been blurred by them.
+Next: filter one-step moves in the whole record, re-measure release rates, re-score, then repeat the melting and coastal-ice tests on clean releases.
+Force map layout (tabs, one screen): https://github.com/michelkluger/antarctic-iceberg-drift/pull/29
+
+
+## Four follow-ups after the radar check (2026-12-22). Rules in PREREG.md, written before each run
+**1. One-jump rule on fresh cases (radar_cases2.py, radar_labels2.json, radar_jump2.py): FAILED.** 81 new cases, bergs stuck < 90 d, judged blind. Caught 10 of 13 false releases (77%, needed 70%) but flagged 9 of 34 real ones (26% [12, 44], limit 20%). All 16 clear stayers still there. No event deleted from the record. Real share of recorded releases: stuck < 90 d 72% (34/47), >= 90 d 51% (21/41).
+
+**2. Stop-and-go with corrected rates (experiments.py relreal=1; score_real.py): PASSED, adopted as hykg-r.** Release chances x radar share by stuck age, nothing tuned. Energy, stuck bergs vs hykg (* CI clear of 0):
+| Window | 30 d recorded | 30 d cleaned | 90 d recorded | 90 d cleaned |
+|---|---|---|---|---|
+| 2014-17 | -0.6% | -3.7%* | -1.8% | -4.2%* |
+| 2010-13 | -2.6% | -4.0%* | -10.1%* | -11.9%* |
+| 1992-99 | -0.5% | -0.5% | -4.8% | -4.9% |
+Moving bergs unchanged (-0.1 to +0.4%, none significant). Season-dependent rates (relreal=2): no better, dropped. Caveats: shares come from 2014-2026 (overlap 2014-17); "cleaned" uses the failed one-jump rule and favours staying; on recorded data only 1 of 6 cells is significant.
+
+**3. Why summer, on cleaner releases (heat_clean.py, fastice_clean.py; exploratory, second look).** Season ratio 2.28 [1.32, 3.86]; to 2008 1.53 [0.67, 2.67], 2009+ 4.47 [2.07, 12.7]. The "about 6x" quoted earlier today was a rough figure from few radar cases; use these.
+- Coastal ice: still no. Held bergs leave less (0.26), but other years' ice says the same (0.21); break-up in the last 30 d 1.02 [0.17, 3.36].
+- Warm surface water (0-100 m): warm vs cold third 2.49 [1.13, 7.17] (97.5% CI), both halves > 1 (6.67, 1.42), placebo 2 years later 1.27 [0.73, 3.36]. Meets the original rule, which it failed on uncleaned releases. Against it: 200 m water shows nothing (1.38, n.s.), within Oct-Mar only 1.46 (n.s.), 2009+ alone n.s., and releases peak in December before the water is warmest. A lead, not proof.
+- One-step moves among long-stuck leavers: 0% in 1992-99 (older tracks are smoothed, so the signature cannot show there), 51-67% since 2000.
+
+**4. Final test on unscored positions (new2026_data.py, run.sh, score_real.py): primary CONFIRMED.** Ice-centre weekly positions May-Dec 2026; window C fits, trained 2000-2017, frozen.
+| Bergs | Days | n (bergs) | Stays put | Old best SFI | hykg | hykg vs stays put, energy |
+|---|---|---|---|---|---|---|
+| Moving | 28 | 68 (18) | 146.8 | 85.5 | **82.7 km** | -49% [-56, -40]* ; median CI [-90, -20] km* |
+| Moving | 91 | 46 (15) | 325.6 | 286.3 | 314.7 | -43% [-61, -13]* ; median n.s. |
+| Stuck | 28 | 89 (21) | 0.4 | 0.4 | 0.4 | -5%, n.s. |
+| Stuck | 91 | 72 (20) | 0.4 | 0.4 | 0.4 | +4%, n.s. |
+hykg vs old best SFI, moving: +3.8% / +4.7% (n.s.): stop-and-go + current is NOT shown to be better on new data. Stuck 91 d: hykg -14%* vs old, hykg-r another -6%*. 90% areas hold moving 81% (28 d), 65% (91 d): too small. hykg-r stuck area at 28 d holds 64%. 45% of weekly positions repeat the previous one exactly.
+These bergs moved far more than in the test windows (stays put misses by 147 km at 28 d), so do not compare km across periods. Trees were not run.
+
+**Latest development version of SFI (18 Dec).** Our linear fit gives identical coefficients and medians (max difference 0.0). The joint fit infer() on window A (A_mtc10band_d5f) was started 12:03; result below.
+Environment: the Temp venv and sfi-pastis copy have lost files (Temp cleanup). New environment: C:/Users/miche/.venvs/iceberg-sfi; run.sh takes SFI= and PY=. It reproduces A_m_hykg (median path difference 0 km, 3% of paths off by > 1 km). Older .sh scripts still point to the broken one.
+
+
+## Wider 90% areas for hykg-r (2026-12-22, widen.py, widen_stuck.py; rules in PREREG.md)
+Learned on 2014-17, 2010-13, 1992-99 (equal weight). "Left out" = factor learned on the other two windows. 2026 not used for learning, but its unwidened coverage was already known.
+| Bergs | Days | Rule for the area | Left-out coverage A / B / C, before -> after | 2026 before -> after | Typical radius 2026 |
+|---|---|---|---|---|---|
+| Moving | 30 | ellipse x 1.28 | 83/79/87 -> 91/85/94% | 81 -> 90% [81, 96] | 136 -> 174 km |
+| Moving | 90 | ellipse x 1.43 | 84/74/85 -> 94/80/92% | 67 -> 89% [71, 100] | 374 -> 533 km |
+| Stuck | 30 | circle at the start, max(90% of paths, 9 km) | 68/62/88 -> 84/93/91% | 72 -> 97% | 9 km |
+| Stuck | 90 | same, 18 km | 72/71/86 -> 81/95/94% | 92 -> 96% | 19 km |
+All four pass. Drawn area only: stretching the paths themselves costs energy (up to +2.7% at 30 d, +6.1% at 90 d), so paths, medians and energy scores are unchanged.
+Stuck circle is a second try: the stretched ellipse failed at 30 d (needed x 14.9). The corrected release rates (hykg-r) had made the stuck areas narrower than hykg's.
+Still low: moving 2010-13 at 90 d (80%), stuck 2014-17 at 90 d (81%). Factors in out/forces/stopgo/widen.json.
+On the force map (text) and in the paper (Section 5.33) since 2026-12-22.
+
+
+## Published (2026-12-22)
+
+- Force map, pushed straight to main (752addf, no PR, as asked): 2026 test with the tie against the older SFI, wider 90% areas, radar-corrected break-free chances in "Drop an iceberg" (model.json ud.sg.pf, scripts/export_stopgo.py), season ratio 2.3 and the warm-water lead. PRs 28 (three charts) and 29 (tabs, less scrolling) were merged earlier.
+- The old map line "26% of 450 real stuck bergs moved, stop-and-go gives 18%" was removed: the 26% contains false releases. The simulator with corrected chances has not been re-scored against real bergs.
+- Paper: new Sections 5.31 (radar check, corrected rates, failed one-step rule), 5.32 (why summer), 5.33 (2026 test, wider areas); abstract, limitations, 5.25 and 5.30 amended.
+
+infer() on window A: two attempts ran out of memory with our data layout; a third ran with a local change to SFI. Technical notes are kept privately with the SFI authors.
+
+**infer() attempt 3, result (2026-12-22): fails, closed.** Ran 13:50-18:30 (4 h 40 min, under 6 GB) and was stopped at its limit, before SFI had confirmed the last refinement. The settled but unconfirmed estimate (joint_A_settled.npz) was scored on window A, 30 days, against the linear fit with the same terms (score_joint.py; 16 simulator steps per day, because its friction is unstable with 4):
+
+| Bergs | Energy score | Median miss | Held in 90% area |
+|---|---|---|---|
+| Moving (1432) | 55.85 -> 59.72, +6.9% [+4.0, +8.5] | 50.2 -> 52.5 km (n.s.) | 84% -> 69% |
+| Stuck (1543) | 11.07 -> 11.00, -0.6% [-2.1, +0.5] | 4.1 -> 4.1 km | 94% -> 87% |
+
+With 4 steps per day: +6.2% [+3.4, +7.6], same verdict. B and C not run (rule: A first).
+What it fitted: friction 1.5-1.7 per day (memory 0.6-0.7 days, against 3.2-3.5 in the linear fit), day-to-day kicks 15 times stronger in D (180 against 12), position error zero. Finer time steps kept changing it (friction 1.21 with two RK4 steps doubled once, 1.50 doubled twice; likelihood better by 365 and 697 nats), so daily fixes do not pin the friction down well. Reading: it describes one-day steps, and 30-day spread comes out too small, because slow wandering (weeks) is not in the model. Likely, not tested. The linear fit stays.
+
+## Formula search for the drag (PySR, 2026-12-22)
+Scripts: drag_free_fit.py, drag_table.py (scratch paths inside).
+Step 1, drag left free at seven depths (window A training data, to 2013, per day): 350 m and shallower 0.52 +/- 0.11, 500 m 0.63 +/- 0.09, 800 m 0.60 +/- 0.07, 1300 m 0.46 +/- 0.03, 2200 m 0.43 +/- 0.04, 3500 m 0.27 +/- 0.03, 5000 m 0.22 +/- 0.04.
+Step 2, search, 3 random starts: **drag = 0.67 exp(-h / 4.2 km)**, chi2 4.5 on 7 depths with 2 numbers. Our shape a + b exp(-h / 0.5 km): chi2 78. A tie: 1.124 / sqrt(h^2 + 3.44).
+Step 3, forecast on window A, 30 days, refitted with shscale=4225 against 500 (same terms, 4 simulator steps): **fails**. Moving energy +1.3% [+0.1, +2.1], median miss 49.3 -> 51.6 km (n.s.); stuck +0.5% [-0.2, +1.1]. B and C not run (rule).
+Catch: the drift map was held fixed, and it was fitted with the old drag shape. Mean drift is push / drag, so changing the drag alone shifts the drift speed. A fair test refits the map with the new shape. Not done.
+Not shown: that depth itself causes it. Depth goes with distance to the coast and with sea ice.
+
+**Fair test of the drag formula, drift map refitted too (2026-12-22): fails, closed for forecasting.** Map A_nw_fine100s and model A_shsmap, both shscale=4225, against A_mtc10d5f_past, window A, 30 days: moving energy +1.6% [+0.6, +2.2], median miss 49.3 -> 50.8 km (n.s.); stuck +0.7% [+0.2, +1.2]. So the old map was not the reason for the first failure. B and C not run (rule). The map barely changed (bump coefficients correlate 0.996).
+By start depth, moving bergs (exploratory, after the result):
+- 0-500 m n=340 fam=40 energy -0.2% [-0.9, +0.5] | typical distance real 20, old 0, new 0 km
+- 500-1000 m n=345 fam=37 energy +2.5% [+0.2, +3.7] | typical distance real 35, old 11, new 11 km
+- 1000-2000 m n=354 fam=23 energy +1.4% [+0.3, +2.1] | typical distance real 120, old 95, new 95 km
+- 2000-3500 m n=225 fam=16 energy +0.7% [-1.0, +1.9] | typical distance real 131, old 107, new 125 km
+- 3500-9999 m n=168 fam=14 energy +3.0% [+0.9, +5.4] | typical distance real 106, old 68, new 91 km
+Method: SFI's error bars were switched off for the map refit (scripts/stopgo/noerr.py; 4 min instead of about 2 h). Control: the same shortcut with the old shape reproduces the saved map to 3e-4 of a largest coefficient of 5.
+
+## Where is the leftover 30-day error? (2026-12-22, exploratory, no new model)
+Scripts: where_wrong.py, fixable.py. Moving bergs, best model (hykg), windows A, B, C.
+- **Freezing is not the main error.** Share of bergs moving under 10 km, 350-1000 m: paths 29 / 27 / 35%, real 28 / 28 / 35%. Only starts shallower than 350 m freeze too much, and only clearly in A (53 against 38%, [+3, +26]). The planned fix of the stopping rates is dropped.
+- **Averages are about right** in A: distance of moving paths over real 0.80-1.07 by depth, no clear bias east or north. B and C differ more in places: too slow at 1000-3500 m in B (0.82-0.84, not clear), too fast at 2000-3500 m in C (1.17 [1.06, 1.43]).
+- **The new drag formula overshoots below 3500 m**: paths go 1.21 times too far [1.06, 1.59]; current drag 0.96 [0.84, 1.27].
+- **About a third of the squared miss is shared** by bergs within 200 km that start within a week of each other (A 0.33-0.37, B 0.18-0.45, C 0.15-0.30), and none beyond 1500 km. The rest is each berg's own. If the shared part were known, the rms miss would fall by roughly 10-20%.
+- Same place (within 150 km), different bergs, by time apart:
+  - 0-7 days: A +0.33 [+0.21,+0.48] n=433 | B +0.23 [+0.07,+0.40] n=131 | C +0.36 [-0.06,+0.56] n=124 | all +0.31 [+0.22,+0.43] n=688
+  - 7-30 days: A +0.18 [+0.05,+0.26] n=1184 | B +0.08 [-0.06,+0.23] n=333 | C +0.20 [-0.12,+0.42] n=220 | all +0.15 [+0.06,+0.23] n=1737
+  - 30-60 days: A +0.15 [+0.05,+0.27] n=1262 | B +0.21 [+0.09,+0.34] n=353 | C +0.13 [-0.00,+0.28] n=252 | all +0.16 [+0.10,+0.24] n=1867
+  - 60-120 days: A +0.10 [+0.03,+0.18] n=1942 | B +0.07 [-0.05,+0.17] n=566 | C +0.13 [-0.08,+0.32] n=508 | all +0.10 [+0.04,+0.16] n=3016
+  - 120-240 days: A +0.08 [+0.03,+0.13] n=2326 | B +0.06 [-0.02,+0.14] n=943 | C +0.07 [-0.03,+0.16] n=678 | all +0.07 [+0.03,+0.12] n=3947
+  - 330-400 days: A -0.02 [-0.09,+0.10] n=959 | B +0.13 [-0.02,+0.30] n=506 | C -0.01 [-0.10,+0.13] n=295 | all +0.02 [-0.05,+0.12] n=1760
+  - 400-1500 days: A +0.08 [+0.03,+0.15] n=6537 | B -0.01 [-0.09,+0.12] n=1018 | C +0.05 [-0.04,+0.14] n=3103 | all +0.07 [+0.03,+0.12] n=10658
+
+## Fixing the shared part of the miss (2026-12-22, night): works, small, confirmed on 2018-2026
+missmap.py, missmap90.py, missmap_confirm.py; rules in PREREG.md. Idea: predict a moving berg's miss from finished misses of all bergs (near in place and time) and shift its cloud. Kriging with a lasting place part, a fading place part and an own-berg part, fitted on the last 5 training years.
+| Test | 2014-17 | 2010-13 | 1992-99 | 2018-26, frozen |
+|---|---|---|---|---|
+| 30 d energy | -1.0% [-1.8, +0.6] | -2.4% [-5.5, +0.6] | -0.8% [-1.9, +0.5] | **-1.2% [-2.1, -0.2]** |
+| 90 d energy | **-2.3% [-2.9, -1.1]** | -3.0% [-6.6, +0.6] | **-1.4% [-2.2, -0.8]** | **-1.5% [-2.3, -0.8]** |
+- 30 d failed its rule on A, B, C (no window clear; pooled -1.4% [-2.5, -0.2], post hoc). 90 d passed. Frozen confirmation passed at 90 d (primary) and 30 d (secondary).
+- This was the second attempt: run 1 used misses of the older model without the ocean current and failed (A +4.0% [+1.1, +7.6]), because it corrected part of the error twice.
+- Fitted fading part: reach 36-85 km, fading over 55-238 days. Size and time of slow ocean features such as eddies or shifts of the coastal current; not shown which. Earlier neighbours.py found no gain from neighbours over the own miss; it did not use the training years' misses.
+- 90 d in A, B, C uses only starts with a finished 30-day forecast (1167 of 1352, 813 of 855, 786 of 796); 2018-2026 uses all starts.
+- 2018-2026 output, parts are descriptive:
+  past misses 5547 to day 15338.0 first test start 15341.0
+  90 d F: n=1263 families 72 | correction: energy 116.72 -> 114.93, % -1.5 [-2.3, -0.8] | median miss 102 -> 102 km, -0.2 [-6.3, +2.4] | rms % -1.4 [-2.1, -0.8] | typical shift 12 km
+          hykg vs stays put: energy % -47.6 [-51.7, -42.4] | median 134 -> 102 km | corrected vs stays put -48.4 [-52.5, -43.1]
+          median miss hykg minus stays put km -32.3 [-63.0, -4.2]
+          no own-berg part: energy % -1.6 [-2.3, -0.8]
+          fading place only: energy % -0.6 [-1.1, +0.0]
+          lasting place only: energy % -1.8 [-3.0, -0.7]
+          own berg only: energy % -0.3 [-0.5, -0.0]
+  30 d F: n=1546 families 76 | correction: energy 48.42 -> 47.81, % -1.2 [-2.1, -0.2] | median miss 41 -> 39 km, -2.0 [-3.7, +0.1] | rms % -1.8 [-2.9, -0.8] | typical shift 7 km
+          hykg vs stays put: energy % -45.6 [-49.4, -40.7] | median 50 -> 41 km | corrected vs stays put -46.3 [-50.3, -41.2]
+          median miss hykg minus stays put km -9.6 [-17.0, -3.0]
+          no own-berg part: energy % -1.2 [-2.0, -0.1]
+          fading place only: energy % -0.4 [-0.9, +0.1]
+          lasting place only: energy % -0.7 [-1.8, +0.7]
+          own berg only: energy % -0.4 [-0.8, -0.0]
+- 2018-2026 had been used before for other models, so it is new for this idea, not unseen. experiments.py: trainpred now runs batched (2 min instead of about 70).
+
+**Written up (2026-12-22, evening).** Force map on main (0cd7464): 2018-26 result replaces the tie, error shares, miss correction as a statistical fix. Paper: sections 5.34-5.37, an abstract paragraph and a note in section 7.
+
+## Which known push explains the repeated misses? (2026-12-22, evening)
+push_find.py; rules in PREREG.md. Six candidates, strength and turning angle fitted to hykg's 30-day misses of the training years, test clouds shifted, windows A, B, C, F, moving bergs.
+- Screen 1 (least squares): none passes. GLORYS current +2.1%, wind +2.8%, slope +0.6 to +0.8%, forecast length +1.6% (all worse); ice motion x cover -0.7% [-1.4, +0.0].
+- Screen 2 (robust fit, second attempt): **only mean ice motion x ice cover passes**, -0.8% [-1.3, -0.4] pooled, negative in all four windows. All six together -1.7% [-2.6, -0.6], but no other one helps alone.
+- Next: the same term as a force inside SFI (experiments.py iced), running.
+
+## Velocity memory by depth: my slow-push explanation was wrong (2026-12-22, night)
+slowpush.py (rule in PREREG.md), slowpush_shape.py (exploratory). Daily velocities of moving bergs to 2013, minus the mean of other families nearby.
+- Slow part lasting weeks: 27% of the variance under 1000 m, 26% at 1000-3000 m, 2% over 3000 m (deep minus shallow -25 points [-29, -7]). The claim "low deep-water drag = a missing slow push" is not supported; the data show the reverse.
+- Over 3000 m velocity is forgotten at about 0.5/day (0.50 [0.39, 0.63]), faster than the free drag fit says (0.22-0.27/day). So 0.67 exp(-h/4.2 km) does not describe how fast deep-water bergs forget their speed. Why the two estimates disagree is open.
+- More than 3000 km from the pole, velocities also turn to the left (exploratory), and their variance is 165 (km/day)^2 against 24-47 elsewhere.
+- The slow part near the coast could also be a leftover error of the local mean; not separated.
+
+## Stronger random kicks far offshore: passes (2026-12-22, night)
+spread_where.py, kick_fit.py, kick_score.py; experiments.py kick=. The model used one kick strength everywhere. In water over 3000 m and more than 3000 km from the pole, the real 30-day miss is 1.65 times [1.46, 1.93] the cloud width.
+Factor on the kick variance there, from training-year velocities and the model's cloud width: A 1.94, B 2.14, C 2.14, F 2.01.
+| Moving bergs, energy vs hykg | n | 30 d | 90 d |
+|---|---|---|---|
+| far starts | 264 / 163 | **-3.6% [-4.9, -2.6]** | -0.6% [-2.5, +2.7] |
+| all moving | 4831 / 4266 | **-0.6% [-1.0, -0.4]** | -0.2% [-0.5, +0.1] |
+- 30 d: all four windows negative (-2.6, -4.2, -3.4, -4.0%). In 90% area 59 -> 77% (30 d), 73 -> 79% (90 d): still too small. Medians do not change clearly.
+- Caveat: the region was picked after seeing the test misses; the factor was not.
+
+**What are the kicks?** kicks_why.py, match of daily velocity departures with same-day wind: under 1000 m 0.23, 1000-3000 m 0.22, over 3000 m near the pole 0.39 [0.34, 0.44], far offshore 0.08 [0.05, 0.10]; wrong year 0.00. Turned 26-51 degrees to the left of the wind. Daily ocean-model currents far offshore 0.23 [0.05, 0.41] against 0.08 [0.02, 0.19] for the wrong year: suggestive, not clear. So the source of the strong offshore kicks is open; wind is not it.
+
+## Sea-ice drift as a force in SFI, and the combined model v5 (2026-12-22, night)
+experiments.py iced (2x2 matrix x mean ice motion of the month x mean ice cover, training years only), onlynew=, vs.py. Moving bergs, energy vs hykg, windows A / B / C / F, pooled:
+| Version | 30 d | 90 d |
+|---|---|---|
+| ic: only the ice matrix fitted (primary, passes) | -0.2 / -0.5 / -0.1 / +0.0, **-0.2% [-0.3, -0.1]** | -0.5 / -1.0 / +0.0 / -0.0, **-0.4% [-0.6, -0.1]** |
+| ic_all: everything refitted (not adopted) | -0.7 / -0.4 / -3.1 / -0.8, -1.2% [-2.3, -0.3] | +1.5 / +0.8 / -3.5 / -1.5, -0.7% [-2.7, +1.0] |
+| **v5 = hykg + ic + kick + relreal=1 (passes)** | -0.7 / -1.7 / -0.6 / -0.5, **-0.9% [-1.3, -0.6]** | -0.6 / -1.5 / -0.2 / -0.0, **-0.6% [-1.1, -0.2]** |
+- v5 stuck bergs: 30 d -1.1% [-2.9, +0.2], 90 d **-6.3% [-11.1, -2.5]**. Median misses do not change clearly.
+- The fitted ice coefficients are small and not significant in A (|z| 0.8), and one diagonal term changes sign in C. The ice gain is real but tiny; it is not evidence on its own. The physics evidence stays the 0.46 match on real paths.
+- **v5 is the new best physics model.** All windows were used before; F guided the choice of the offshore region. Needs new tracks. Not run: 2026 weekly test, trees blend, miss correction on top.
+- Bug during the run: an unfinished edit of experiments.py broke three runs; they were rerun after the fix.
+
+**v5 on the 2026 ice-centre positions** (new2026_v5.py; used before for older models, not for choosing v5): moving, 28 d n=68: energy -2.1% [-4.0, -0.2] vs hykg with the same release rates, median 82.5 -> 84.3 km, in 90% area 81 -> 85%. 91 d n=46: -0.3% [-2.1, +1.8], median 315 -> 301 km, 67 -> 74%. Against the older SFI still a tie (+1.7% [-3.8, +7.8] and +3.8% [-9.0, +20.6]). Small test; direction only.
+
+## Shallow water: why do fast bergs freeze in the model? (2026-12-22, late)
+shallow_tails.py, experiments.py gv4 and gcls; rules in PREREG.md. Starts under 500 m, moving, v5: the worst 10% hold 69% of the squared miss. Bergs that moved over 60 km in the past month: 22% end within 10 km in the model, 8% in reality (30 d); in 90% area 66% (30 d), 56% (90 d).
+- **Mismatch found.** The daily sticking chance is measured by the net 4-day speed but was looked up with the speed at that instant. Corrected in v6 (gv4). **It does not help**: 30 d -0.0% [-0.2, +0.1], 90 d +0.3% [-0.2, +0.6] vs v5, frozen share 24%. Not the cause.
+- **Clearance, supported in the data:** under 600 m, at the same depth and 4-day speed, bergs that covered over 120 km in a month stick 0.6 times as often as those that covered 15-30 km. Fastest / slowest, 5-25 days later and 35-75 days later: A 0.61 [0.19, 0.99], 0.61 [0.32, 0.96]; B 0.51 [0.25, 0.77], 0.68 [0.51, 1.00]; C 0.62 [0.22, 1.06], 0.65 [0.40, 1.06]. The training years overlap, so these are not three independent tests. Reading: bergs differ in keel depth. Not proven, there are no keel data; a faster local current would also do it.
+- **v7 = v6 + these ratios fails as a forecast**: 30 d -0.1% [-0.3, +0.0], 90 d -0.2% [-0.6, +0.1] vs v5. Frozen share still 22%.
+- **Next suspect, not checked:** the chance that a moving berg already counts as stuck at the start (P0).
+
+**Start state checked (exploratory, seen on the test windows A, B, C).** Moving bergs starting under 500 m, share the model starts as stuck against the share that really stays within 10 km for 30 days: moved over 60 km: A 14 / 10%, B 13 / 6%, C 16 / 6% (n = 68, 50, 36); 30-60 km: 26 / 29%, 19 / 7%, 29 / 14%; 15-30 km: 51 / 47%, 51 / 57%, 51 / 42%. So the start chance P0 looks too high for fast bergs and explains part of their excess freezing (22% in the model). Small groups, no intervals.
+
+**v8 = v5 + p0cal: stops were counted twice (passes, new best physics model).** The start chance P0 was the share that moved under 15 km in 30 days, but paths that start free end there too (window A: 23% for bergs that moved 15-30 km before, 15% for 30-60 km). Taking that out: P0 0.42 -> 0.31 and 0.17 -> 0.09 there. Energy vs v5, moving: 30 d -0.1% [-0.3, +0.2]; 90 d **-0.4% [-0.7, -0.1]** (A -0.5, B -0.4, C -0.2, F -0.6 [-1.1, -0.2]); stuck unchanged. 90 d median change -1.3 km [-3.4, +0.6].
+- Under 500 m, moved over 60 km: frozen after 30 d 22 -> 15% (real 8%). All moving starts there: 46 -> 37% (real 40%).
+- **Still wrong there:** fast bergs do not go far enough. Over 150 km in 90 d: real 51%, model 21%; 90% area holds 56%.
+- Caveats: third change tried on this problem on the same windows; idea came from outcomes in A, B, C (not F). A small gain. Not run on 2026.
+- A first start of these runs had a script typo that refitted the model; stopped, output deleted, rerun with the saved fit.
+
+**Layout for infer() (2026-12-22).** Independent tracks should be one dataset per track (N=1), not lanes on the particle axis, which is for interacting particles. Our failed infer() fit used the lanes, so it is unsettled: whether that changed its numbers or only its cost is not known. To be redone.
+
+**Full table with v8 (table_v8.py), median miss km.** 7 d, 1 y and 6 m run on 2026-12-23 without new tuning; 1 y "old" had slower releases (hzs 0.3), v8 has the radar-corrected ones.
+```
+2014-17  7d moving n=1514 old 16.9 new 16.9 trees 16.5 stay 19.2 | new-trees [-0.7,1.3] tie | new-old -1% [-0.5,0.6] tie | cov old/new/trees 84/81/85 | mean 26.3/26.7/26.8
+2014-17  7d stuck  n=1647 old 0.0 new 0.0 trees 0.8 stay 0.0 | new-trees [-1.2,-0.3] better | new-old -2% [-0.5,-0.0] better | cov old/new/trees 94/83/84 | mean 4.0/4.0/4.1
+2014-17 30d moving n=1432 old 49.4 new 48.9 trees 51.6 stay 63.0 | new-trees [-5.0,2.2] tie | new-old -1% [-2.4,1.8] tie | cov old/new/trees 84/84/86 | mean 74.5/73.2/74.9
+2014-17 30d stuck  n=1543 old 4.1 new 4.1 trees 5.2 stay 4.0 | new-trees [-1.9,-0.7] better | new-old -1% [-0.1,0.0] tie | cov old/new/trees 94/85/83 | mean 12.0/11.5/13.0
+2014-17 90d moving n=1352 old 111.2 new 108.3 trees 124.5 stay 171.6 | new-trees [-25.0,0.4] tie | new-old -3% [-8.9,3.3] tie | cov old/new/trees 81/85/87 | mean 173.6/168.0/179.6
+2014-17 90d stuck  n=1463 old 8.2 new 8.0 trees 15.2 stay 8.0 | new-trees [-9.7,-4.1] better | new-old -3% [-0.6,-0.0] better | cov old/new/trees 93/86/82 | mean 33.7/33.8/39.7
+2014-17 365d moving n=549 old 458.2 new 417.2 trees 417.7 stay 686.9 | new-trees [-145.4,123.6] tie | new-old -9% [-90.7,35.3] tie | cov old/new/trees 64/78/85 | mean 669.3/606.5/541.4
+2014-17 365d stuck  n=660 old 16.6 new 17.3 trees 105.6 stay 16.5 | new-trees [-215.1,-36.2] better | new-old +4% [-0.2,2.6] tie | cov old/new/trees 83/85/79 | mean 179.0/179.1/281.2
+2010-13  7d moving n=864 old 21.4 new 20.7 trees 21.6 stay 27.5 | new-trees [-3.1,0.6] tie | new-old -3% [-1.8,0.5] tie | cov old/new/trees 78/78/83 | mean 32.5/32.3/33.0
+2010-13  7d stuck  n=917 old 3.0 new 3.0 trees 3.2 stay 3.0 | new-trees [-0.4,0.0] tie | new-old -0% [-0.0,0.0] tie | cov old/new/trees 91/74/72 | mean 4.1/4.1/4.3
+2010-13 30d moving n=896 old 63.3 new 61.4 trees 61.7 stay 89.7 | new-trees [-6.0,7.5] tie | new-old -3% [-4.4,1.9] tie | cov old/new/trees 80/84/87 | mean 90.8/87.9/90.2
+2010-13 30d stuck  n=923 old 4.5 new 4.5 trees 6.2 stay 4.5 | new-trees [-3.7,-0.6] better | new-old -0% [-0.1,0.0] tie | cov old/new/trees 96/83/79 | mean 8.9/8.8/11.3
+2010-13 90d moving n=855 old 154.2 new 147.8 trees 164.4 stay 266.7 | new-trees [-32.4,-0.1] better | new-old -4% [-16.2,4.7] tie | cov old/new/trees 73/78/87 | mean 227.8/215.5/236.0
+2010-13 90d stuck  n=881 old 7.0 new 6.2 trees 14.8 stay 6.1 | new-trees [-23.2,-3.1] better | new-old -12% [-2.0,-0.1] better | cov old/new/trees 97/89/85 | mean 24.7/21.0/38.1
+2010-13 365d moving n=367 old 696.4 new 584.2 trees 613.0 stay 970.1 | new-trees [-272.3,218.4] tie | new-old -16% [-194.2,25.2] tie | cov old/new/trees 55/68/82 | mean 804.8/727.7/707.3
+2010-13 365d stuck  n=431 old 12.3 new 13.1 trees 122.7 stay 11.6 | new-trees [-585.3,-30.9] better | new-old +7% [-0.0,3.2] tie | cov old/new/trees 84/84/70 | mean 161.3/161.9/416.7
+1992-99  7d moving n=1020 old 16.1 new 15.7 trees 15.1 stay 20.7 | new-trees [-0.6,1.6] tie | new-old -2% [-1.0,0.3] tie | cov old/new/trees 89/88/91 | mean 22.5/22.1/21.5
+1992-99  7d stuck  n=1417 old 0.0 new 0.0 trees 0.2 stay 0.0 | new-trees [-0.2,-0.1] better | new-old -0% [-0.0,0.0] tie | cov old/new/trees 98/96/97 | mean 0.9/0.9/1.1
+1992-99 30d moving n=957 old 58.5 new 57.1 trees 53.4 stay 77.4 | new-trees [-2.9,10.5] tie | new-old -2% [-4.8,2.3] tie | cov old/new/trees 86/88/90 | mean 76.4/75.9/72.6
+1992-99 30d stuck  n=1378 old 0.0 new 0.0 trees 1.3 stay 0.0 | new-trees [-2.1,-0.9] better | new-old +0% [-0.0,0.0] tie | cov old/new/trees 98/92/94 | mean 3.8/3.9/5.4
+1992-99 90d moving n=796 old 125.6 new 120.5 trees 120.9 stay 192.6 | new-trees [-14.6,24.1] tie | new-old -4% [-11.5,7.8] tie | cov old/new/trees 80/85/89 | mean 177.3/173.0/169.2
+1992-99 90d stuck  n=1269 old 0.0 new 0.0 trees 4.0 stay 0.0 | new-trees [-9.5,-2.2] better | new-old -0% [-0.0,0.0] tie | cov old/new/trees 98/93/93 | mean 12.6/12.5/16.9
+1992-99 180d moving n=317 old 194.0 new 206.6 trees 172.6 stay 411.5 | new-trees [2.4,80.3] worse | new-old +7% [-24.1,37.3] tie | cov old/new/trees 76/83/90 | mean 325.3/319.8/251.0
+1992-99 180d stuck  n=575 old 4.3 new 0.0 trees 30.2 stay 0.0 | new-trees [-54.2,-8.1] better | new-old -100% [-16.4,0.0] tie | cov old/new/trees 96/94/81 | mean 31.9/25.9/68.9
+```
