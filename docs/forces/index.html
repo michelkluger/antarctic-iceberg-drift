@@ -26,11 +26,11 @@
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
 .acc { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; } .acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc td, .acc thead th + th { text-align: right; padding-left: 6px; } .acc td { font-family: var(--mono); color: var(--ink); }
-.slot { position: relative; height: 200px; } .fc { position: absolute; top: 0; right: 0; width: 100%; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; cursor: zoom-in; transition: width .2s; font-size: 12.5px; color: var(--ink-2); }
-.fc.big { width: min(680px, calc(100vw - 62px)); z-index: 9; padding: 14px 16px; cursor: default; border-color: var(--step); box-shadow: 0 12px 44px rgba(0,0,0,.45); font-size: 13.5px; } #fcP.big { top: auto; bottom: 0; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; } .slot { position: relative; } .fc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; cursor: zoom-in; font-size: 12.5px; color: var(--ink-2); }
+.fc.big { position: absolute; top: 0; right: 0; animation: grow .16s ease-out; width: min(680px, calc(100vw - 62px)); z-index: 9; padding: 14px 16px; cursor: default; border-color: var(--step); box-shadow: 0 12px 44px rgba(0,0,0,.45); font-size: 13.5px; } @keyframes grow { from { transform: scale(.92); opacity: .5; } }
 .fc h3 { margin: 0; font: 600 14px var(--f); color: var(--ink); } .fc.big h3 { font-size: 19px; } .fc p { margin: 2px 0 6px; } .fc:not(.big) .more { display: none; } .fc .seg { margin-bottom: 8px; } .fc p i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 8px; } .fc p i:first-child { margin-left: 0; } .fc ol { margin: 8px 0; padding-left: 20px; } .fc ol b { color: var(--ink); }
 .fc svg { display: block; width: 100%; border-radius: 6px; } .fc text { font: 400 13px var(--f); fill: var(--ink-2); } .fc .b, .fc .t { font-weight: 600; fill: var(--ink); } .fc .n { font-weight: 700; fill: var(--panel); } .fc.big .t { font-size: 15px; } .fc:not(.big) text:not(.t) { display: none; } .fc:not(.big) .t { font-size: 23px; }
-@media (max-width: 860px) { .slot { height: auto; } .fc { position: static; } .fc.big { width: 100%; box-shadow: none; } .fc text:not(.n), .fc.big .t { font-size: 17px; } } @media (prefers-reduced-motion: reduce) { .fc { transition: none; } }
+@media (max-width: 860px) { .fc.big { position: static; width: 100%; box-shadow: none; } .fc text:not(.n), .fc.big .t { font-size: 17px; } } @media (prefers-reduced-motion: reduce) { .fc.big { animation: none; } }
 :root { --tree: #2a6fd6; --mix: #9a55cf; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tree: #5b9dff; --mix: #b884ec; } } :root[data-theme="dark"] { --tree: #5b9dff; --mix: #b884ec; }
 summary { cursor: pointer; } details .why { margin-top: 6px; }
 #wf { width: 100%; height: auto; display: block; }
@@ -46,7 +46,7 @@ body { background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--f); }
 .app { height: 100dvh; display: flex; gap: 18px; padding: 16px; align-items: stretch; }
 .mapwrap { position: relative; flex: 0 0 auto; height: 100%; aspect-ratio: 1; max-width: calc(100vw - 380px); }
 canvas { width: 100%; height: 100%; display: block; border-radius: 6px; background: var(--ocean); cursor: crosshair; }
-.panel { flex: 1 1 320px; min-width: 300px; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.panel { flex: 1 1 320px; min-width: 300px; max-width: 960px; display: flex; flex-direction: column; gap: 10px; }
 .panel > * { flex: none; }
 h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .lede { margin: 0; color: var(--ink-2); }
@@ -78,6 +78,8 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
 .scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ink); }
 .why { margin: 0; padding-left: 16px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-2); } .why b { color: var(--ink); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); } .tabs button { flex: 0 1 auto; font: 600 13px/1.2 var(--f); padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2); cursor: pointer; } .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--step); } .tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.ctl { padding: 10px 12px; } .ctl .seg button { padding: 6px 9px; } .ctl .key { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 6px 18px; } .scale { display: grid; gap: 4px; align-content: start; } .arrows { display: flex; flex-wrap: wrap; gap: 2px 16px; align-content: start; } #subInfo:empty { display: none; }
 .foot { margin-top: auto; font-size: 11.5px; color: var(--ink-3); }
 .foot a { color: inherit; }
 @media (max-width: 860px) { .app { flex-direction: column; height: auto; } .mapwrap { width: 100%; height: auto; max-width: none; } .panel { max-width: none; } }
@@ -90,16 +92,22 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     <div class="tip" id="tip" hidden></div>
   </div>
   <aside class="panel">
-    <div style="display:grid;gap:6px">
+    <div style="display:grid;gap:3px">
       <h1>What pushes Antarctic icebergs</h1>
-      <p class="lede">An equation of motion fitted to <span id="nMoving"></span> daily positions of <span id="nBergs"></span> free-floating icebergs (1978–2026): a steady drift plus random pushes.</p>
+      <p class="lede">Learned from <span id="nMoving"></span> daily positions of <span id="nBergs"></span> free-floating icebergs, 1978–2026.</p>
     </div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <div class="card ctl">
+      <div class="row" style="flex-wrap:wrap;gap:8px">
         <div class="seg" role="group" aria-label="Time split">
           <button data-view="all" aria-pressed="true">All years</button>
           <button data-view="season" aria-pressed="false">By season</button>
           <button data-view="period" aria-pressed="false">By period</button>
+        </div>
+        <div class="seg" role="group" aria-label="Background layer">
+          <button id="bSpeed" aria-pressed="true">Drift speed</button>
+          <button id="bSpread" aria-pressed="false">Spreading</button>
+          <button id="bCur" aria-pressed="false" title="Mean current at 15 m from drifting buoys, 2000–2017">Ocean current</button>
+          <button id="bRaw" aria-pressed="false" title="Every daily position the fit used (153,244 fixes of free-floating bergs)">Raw tracks</button>
         </div>
         <button id="play" class="play" hidden aria-label="Play">▶ Play</button>
       </div>
@@ -107,23 +115,25 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div id="subInfo" class="sub"></div>
       <div id="bars" class="bars" hidden></div>
       <div id="caveat" class="warn" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 12.5H1z" fill="var(--warn)"/><path d="M7 5v3.6M7 10.2v.1" stroke="#0b0b0b" stroke-width="1.5" stroke-linecap="round"/></svg><span>Each period was tracked by different satellites and bergs, so part of a difference can be the sensor. <b>2011–2017 vs 2018–2026</b> both use ASCAT: the fairest pair.</span></div>
+          <div class="key">
+        <div class="scale">
+        <div class="keyhead"><span id="keyTitle">Drift speed, km per day</span>
+          <div id="pal" class="swatches" role="group" aria-label="Colour map"></div></div>
+        <div class="ramp"></div>
+        <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
+        </div>
+        <div class="arrows">
+        <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction; full length = <span id="aref"></span>+ km/day</span></div>
+        <div class="row"><svg id="faint" width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span id="faintTxt">Faint: speed under 2× its error</span></div>
+        </div>
+      </div>
     </div>
-    <div class="seg" role="group" aria-label="Background layer">
-      <button id="bSpeed" aria-pressed="true">Drift speed</button>
-      <button id="bSpread" aria-pressed="false">Spreading</button>
-      <button id="bCur" aria-pressed="false" title="Mean current at 15 m from drifting buoys, 2000–2017">Ocean current</button>
-      <button id="bRaw" aria-pressed="false" title="Every daily position the fit used (153,244 fixes of free-floating bergs)" style="margin-left:auto">Raw tracks</button>
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" id="tDrop" aria-controls="pDrop" aria-selected="true">Drop an iceberg</button>
+      <button role="tab" id="tFar" aria-controls="pFar" aria-selected="false" tabindex="-1">How good are forecasts?</button>
+      <button role="tab" id="tWhy" aria-controls="pWhy" aria-selected="false" tabindex="-1">Why they move</button>
     </div>
-    <div class="key">
-      <div class="keyhead"><span id="keyTitle">Drift speed, km per day</span>
-        <div id="pal" class="swatches" role="group" aria-label="Colour map"></div></div>
-      <div class="ramp"></div>
-      <div class="ticks"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div>
-      <div class="row"><svg width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Drift direction, one arrow per 240 km; full length = <span id="aref"></span> km/day or more</span></div>
-      <div class="row"><svg id="faint" width="34" height="12" aria-hidden="true"><path d="M2 6h24m-5-4 5 4-5 4" stroke="var(--ink)" stroke-opacity=".3" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span id="faintTxt">Faint: speed under 2× its error</span></div>
-    </div>
-    <div class="card">
-      <h2>Drop an iceberg</h2>
+    <div class="card" role="tabpanel" id="pDrop" aria-labelledby="tDrop">
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="sub">Start <select id="smon" class="sel" aria-label="Start month"><option value="0">Jan</option><option value="1">Feb</option><option value="2">Mar</option><option value="3">Apr</option><option value="4">May</option><option value="5">Jun</option><option value="6">Jul</option><option value="7">Aug</option><option value="8">Sep</option><option value="9">Oct</option><option value="10">Nov</option><option value="11">Dec</option></select></label>
         <label class="sub">Days <select id="dur" class="sel"><option>7</option><option>14</option><option>30</option><option selected>60</option><option>90</option><option>180</option><option value="365">1 y</option><option value="730">2 y</option><option value="1826">5 y</option><option value="3652">10 y</option><option value="7305">20 y</option></select></label>
@@ -133,13 +143,13 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div class="scrub" id="scrubRow" hidden><input type="range" id="scrub" min="0" max="60" value="0" aria-label="Day of the simulation"><span id="scrubLbl" class="mono sub">day 0</span></div>
       <div id="simText" style="color:var(--ink-2)">Click the sea to run 200 possible paths. They come from an equation fitted on 1978–2026: average drift, flow along depth contours, drag in shallow water, and random pushes. With stop-and-go on, bergs also stick and break free at measured rates.</div>
     </div>
-    <div class="card">
-      <h2>How far off are the forecasts?</h2>
-      <div class="sub">Hover or tap a chart to enlarge it.</div>
+    <div class="card" role="tabpanel" id="pFar" aria-labelledby="tFar" hidden>
+      <div class="charts">
       <div class="slot"><div class="fc" id="fcA" tabindex="0"><h3>One real berg, 90 days</h3><p>Line: where it went. Green: our forecast.</p><div class="more seg" id="exSeg" role="group" aria-label="Example forecast"></div><div id="exMap"></div><p class="more"><i style="background:var(--ink)"></i>real path and end <i style="background:var(--step)"></i>our forecast (haze: possible ends) <i style="background:var(--tree)"></i>boosted trees. Three real cases from 2014–17, picked by how far our forecast missed.</p></div></div>
       <div class="slot"><div class="fc" id="fcD" tabindex="0"><h3>How often we get close</h3><p>Share of bergs near the forecast, 90 days.</p><div id="close"></div><p class="more">Moving bergs, all three test periods. Green area: what our equation adds over guessing "it stays put". Under about 50 km the guess does as well, because some bergs barely move. Our equation and boosted trees are nearly the same line.</p></div></div>
       <div class="slot"><div class="fc" id="fcP" tabindex="0"><h3>How the model improved</h3><p>Typical miss, 30 days. Each dot is one version.</p><div id="prog"></div><div class="more"><ol><li><b>First fair test:</b> average drift map</li><li><b>Free or stuck:</b> treats moving and stuck bergs differently</li><li><b>Memory:</b> a berg's recent speed carries on</li><li><b>Stop-and-go + ocean current:</b> small, unclear gain at 30 days</li></ol><p>Grey: other versions we tried. All scored on the same 2,328 forecasts (2010–13 and 2014–17). Those years also guided our choices, so expect smaller gains on new data.</p></div></div></div>
-      <div class="sub"><b>Our equation ties with boosted trees</b> (machine learning), but only the equation shows what pushes the bergs. Over all tests combined, the two together miss least. "Stays put" means guessing the berg won't move.</div>
+      <div>
+      <div class="sub">Hover or tap a chart to enlarge it. <b>Our equation ties with boosted trees</b> (machine learning), but only the equation shows what pushes the bergs. Over all tests combined, the two together miss least. "Stays put" means guessing the berg won't move.</div>
       <details class="sub"><summary>Scores by test period, and limits</summary>
       <table class="acc" id="acc"></table>
       <ul class="why">
@@ -151,9 +161,10 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       </ul>
       <p>These scores are for our research model, which has stop-and-go and the ocean current, but not ice motion. "Drop an iceberg" is a simpler version without the current, and has not been scored this way. The test years were also used while building the model, so new tracks are needed to confirm the gain.</p>
       </details>
+      </div>
+      </div>
     </div>
-    <div class="card">
-      <h2>Why they move this way</h2>
+    <div class="card" role="tabpanel" id="pWhy" aria-labelledby="tWhy" hidden>
       <ul class="why">
         <li><b>The ocean carries them.</b> Bergs move at 0.75–1.05 times the measured current, depending on the method.</li>
         <li><b>In winter, sea ice carries them.</b> Wind pushes the packed ice, and bergs caught in it follow (match 0.46 out of 1; 0.02 with ice from the wrong year). In open water the link is weak (0.15).</li>
@@ -163,7 +174,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       </ul>
       <div class="sub">Try it: drop a stuck berg near the coast, then switch stop-and-go off.</div>
     </div>
-    <div class="foot">Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading); drop a berg: underdamped fit with 200 km bases. EPSG:3031. <a href="../">&larr; Animated tracks</a></div>
+    <details class="foot"><summary>Data and method · <a href="../">Animated tracks</a></summary>Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading); drop a berg: underdamped fit with 200 km bases. EPSG:3031.</details>
   </aside>
 </div>
 <script>
@@ -214,10 +225,16 @@ $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
     $('exSeg').innerHTML = M.ex.map(e => '<button>' + e.lab + '</button>').join(''); $('exSeg').onclick = e => { const i = [...$('exSeg').children].indexOf(e.target); if (i >= 0) pick(i); };
     pick(1); $('close').innerHTML = closeChart(M.close); $('prog').innerHTML = progChart(M.prog);
   }).catch(() => { $('exMap').textContent = 'The charts could not load. The scores are in the fold-out below.'; });
-  const cards = [...document.querySelectorAll('.fc')], open = c => cards.forEach(q => q.classList.toggle('big', q === c));
+  const cards = [...document.querySelectorAll('.fc')], open = c => cards.forEach(q => { const s = q.parentNode;
+    if (q !== c) { q.classList.remove('big'); q.style.translate = s.style.height = ''; return; }
+    if (q.classList.contains('big')) return;
+    s.style.height = s.offsetHeight + 'px'; q.classList.add('big');    // hold the gap, then keep the big card inside the window
+    if (getComputedStyle(q).position === 'absolute') { const t = s.getBoundingClientRect().top; q.style.translate = '0 ' + (Math.max(8, Math.min(t, innerHeight - 8 - q.offsetHeight)) - t) + 'px'; } else s.style.height = ''; });
   cards.forEach(c => { c.onpointerenter = e => { if (e.pointerType === 'mouse') open(c); }; c.onpointerleave = e => { if (e.pointerType === 'mouse') open(null); }; c.onclick = () => open(c); c.onfocus = () => { if (c.matches(':focus-visible')) open(c); }; });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.fc')) open(null); });
   document.addEventListener('focusin', e => { if (!e.target.closest('.fc')) open(null); }); document.addEventListener('keydown', e => { if (e.key === 'Escape') open(null); }); }
+const tabs = [...document.querySelectorAll('[role="tab"]')], showTab = t => tabs.forEach(b => { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; });
+tabs.forEach((b, i) => { b.onclick = () => showTab(b); b.onkeydown = e => { const k = {ArrowRight: 1, ArrowLeft: 2}[e.key]; if (k) { const t = tabs[(i + k) % 3]; showTab(t); t.focus(); } }; });
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
@@ -332,7 +349,7 @@ function panel() {
   const top = Math.max(...list.map(k => MED[k]));
   $('bars').innerHTML = list.length < 2 ? '' : '<div class="sub">Median drift speed, km per day</div>' + list.map(k => '<div class="bar' + (k === cur ? ' on' : '') + '" data-k="' + k + '"><span>' + NAME[k] + '</span><i style="width:' + (100 * MED[k] / top).toFixed(1) + '%"></i><span>' + fmt(MED[k], 1) + '</span></div>').join('');
   const s = cur === 'all' ? {fixes: S0.moving, bergs: S0.bergs} : SPLITS[cur];
-  $('subInfo').textContent = (LONG[cur] || NAME[cur]) + ': ' + fmt(s.fixes) + ' positions, ' + s.bergs + ' bergs' + (s.sensors ? ' · ' + s.sensors.join(', ').toUpperCase() : '');
+  $('subInfo').textContent = cur === 'all' ? '' : (LONG[cur] || NAME[cur]) + ': ' + fmt(s.fixes) + ' positions, ' + s.bergs + ' bergs' + (s.sensors ? ' · ' + s.sensors.join(', ').toUpperCase() : '');
 }
 function show(k) { cur = k; F = FIELDS[k]; panel(); drawBase(); draw(); }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -542,7 +559,7 @@ for (const p in PALS) { const sw = document.createElement('button'); sw.dataset.
   sw.style.background = 'linear-gradient(90deg,' + PALS[p].join(',') + ')'; $('pal').appendChild(sw); }
 $('pal').onclick = e => { const sw = e.target.closest('button'); if (!sw) return; CHOICE[layer] = sw.dataset.p; drawBase(); draw(); };
 $('scrub').oninput = () => { if (!sim) return; cancelAnimationFrame(anim); sim.fixed = +$('scrub').value; draw(); };
-cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); runSim(x, y); });
+cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), [x, y] = toKm(e.clientX - r.left, e.clientY - r.top); showTab($('tDrop')); runSim(x, y); });
 const dirName = (fx, fy) => { const a = (Math.atan2(fx, fy) * 180 / Math.PI + 360) % 360; return ['towards lon 0°', 'towards 45°E', 'towards 90°E', 'towards 135°E', 'towards 180°', 'towards 135°W', 'towards 90°W', 'towards 45°W'][Math.round(a / 45) % 8]; };
 cv.addEventListener('mousemove', e => {
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, [x, y] = toKm(mx, my);
