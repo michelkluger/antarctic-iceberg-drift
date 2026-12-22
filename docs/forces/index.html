@@ -25,11 +25,13 @@
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
-.acc { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; color: var(--ink-2); }
-.acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc .h { font-weight: 600; color: var(--ink); padding-top: 6px; }
-.acc td { padding: 2px 0; white-space: nowrap; } .acc .n { margin-left: 6px; font-family: var(--mono); color: var(--ink); }
-.acc i { display: inline-block; height: 12px; border-radius: 0 4px 4px 0; vertical-align: middle; background: var(--ink-3); transition: width .25s; } .acc .m i { background: var(--step); } .acc .m th, .acc .m .n { color: var(--ink); font-weight: 600; }
-#accSeg button { padding: 5px 9px; font-size: 12.5px; } summary { cursor: pointer; } details .why { margin-top: 6px; } @media (prefers-reduced-motion: reduce) { .acc i { transition: none; } }
+.acc { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; } .acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc td, .acc thead th + th { text-align: right; padding-left: 6px; } .acc td { font-family: var(--mono); color: var(--ink); }
+.hits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; } .hits figure { margin: 0; } .hits svg { display: block; width: 100%; cursor: crosshair; }
+.hits figcaption { display: flex; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--ink-2); white-space: nowrap; } .hits figcaption b, .hits .m figcaption { color: var(--ink); } .hits .m figcaption { font-weight: 600; }
+.hits .rim { fill: none; stroke: var(--rule); } .hits .in { stroke-dasharray: 2 3; } .hits .med { fill: var(--ink-3); fill-opacity: .28; stroke: var(--ink-2); stroke-width: 1.5; } .hits .m .med { fill: var(--step); stroke: var(--step); }
+.hits .dot { fill: var(--ink-2); fill-opacity: .6; } .hits .m .dot { fill: var(--step); fill-opacity: .75; } .hits figure .dot.far { fill: none; stroke: var(--ink-3); stroke-width: .8; } .hits .m .dot.far { stroke: var(--step); } .hits .aim { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.hits .on { fill: var(--warn); fill-opacity: 1; stroke: var(--bg); stroke-width: 1.5; } #hitTxt { min-height: 3.2em; }
+summary { cursor: pointer; } details .why { margin-top: 6px; }
 #wf { width: 100%; height: auto; display: block; }
 :root { --step: #2f7a3b; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --step: #8fcf72; } } :root[data-theme="dark"] { --step: #8fcf72; }
 .keyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -132,11 +134,13 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     </div>
     <div class="card">
       <h2>How far off are the forecasts?</h2>
-      <div class="sub">Typical miss for moving bergs, in km, in years the forecasts were not fitted on. Shorter is better.</div>
-      <div class="seg" id="accSeg" role="group" aria-label="Test years"></div>
-      <table class="acc" id="acc"></table>
+      <div class="sub"><b>Each dot is where a real berg ended up.</b> The cross is where the forecast put it. Half of them fall inside the shaded circle, so a smaller circle is a better forecast.</div>
+      <div class="seg" id="accSeg" role="group" aria-label="Forecast length"><button data-d="30">After 30 days</button><button data-d="90">After 90 days</button></div>
+      <div class="hits" id="hits"></div>
+      <div class="sub" id="hitTxt" aria-live="polite"></div>
       <div class="sub"><b>Our equation ties with boosted trees</b> (machine learning), but only the equation shows what pushes the bergs. Over all tests combined, the two together miss least. "Stays put" means guessing the berg won't move.</div>
-      <details class="sub"><summary>Limits of these tests</summary>
+      <details class="sub"><summary>Scores by test period, and limits</summary>
+      <table class="acc" id="acc"></table>
       <ul class="why">
         <li><b>Clearly better than "stays put"</b> in five of six tests (three periods, two lengths). 2014–17 at 30 days is borderline.</li>
         <li><b>Not better everywhere.</b> In 2018–26, an earlier version tied with "stays put" at 30 days (51 and 50 km).</li>
@@ -173,19 +177,32 @@ const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, minimumFractionDigits: d});
 $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
 
-{ // median miss in km, moving bergs, same starts for all, chosen without knowing the future (scripts/stopgo/card2.py in the research code)
-  const WHO = [['Stays put', ''], ['Boosted trees', ''], ['Our equation', 'm'], ['Equation + trees', '']];
-  const ACC = {30: {all: [73, 54, 56, 51], A: [63, 52, 49, 47], B: [90, 62, 62, 57], C: [77, 53, 58, 52]}, 90: {all: [203, 132, 124, 118], A: [172, 125, 109, 106], B: [267, 164, 149, 146], C: [193, 121, 124, 113]}};
-  const PER = {all: 'All', A: '2014–17', B: '2010–13', C: '1992–99'};
-  $('accSeg').innerHTML = Object.entries(PER).map(([k, t]) => '<button data-p="' + k + '">' + t + '</button>').join('');
-  const draw = p => {
-    for (const b of $('accSeg').children) b.setAttribute('aria-pressed', b.dataset.p === p);
-    $('acc').innerHTML = '<colgroup><col style="width:112px"><col></colgroup>' + Object.entries(ACC).map(([d, t]) => { const top = Math.max(...Object.values(t).flat());    // one scale per forecast length, so periods compare
-      return '<tbody><tr><th colspan="2" scope="rowgroup" class="h">After ' + d + ' days</th></tr>' + WHO.map(([n, c], i) =>
-        '<tr class="' + c + '"><th scope="row">' + n + '</th><td><i style="width:' + (t[p][i] / top * 78).toFixed(1) + '%"></i><span class="n">' + t[p][i] + '</span></td></tr>').join('') + '</tbody>'; }).join('');
+{ // moving bergs, same starts for all four, chosen without knowing the future (scripts/stopgo/card2.py in the research code)
+  const WHO = ['Stays put', 'Boosted trees', 'Our equation', 'Equation + trees'], ACC = {30: [[63, 52, 49, 47], [90, 62, 62, 57], [77, 53, 58, 52]], 90: [[172, 125, 109, 106], [267, 164, 149, 146], [193, 121, 124, 113]]};
+  $('acc').innerHTML = '<thead><tr><th scope="col">Typical miss, km</th>' + ['Stays put', 'Trees', 'Equation', 'Both'].map(n => '<th scope="col">' + n + '</th>').join('') + '</tr></thead><tbody>' +
+    Object.entries(ACC).map(([d, r]) => r.map((v, i) => '<tr><th scope="row">' + d + ' days, ' + ['2014–17', '2010–13', '1992–99'][i] + '</th>' + v.map(x => '<td>' + x + '</td>').join('') + '</tr>').join('')).join('') + '</tbody>';
+  let HIT = null;    // loaded on the side: the map must not wait for it
+  const draw = d => {
+    for (const b of $('accSeg').children) b.setAttribute('aria-pressed', b.dataset.d === d);
+    const H = HIT[d], R = 96, s = R / H.rim, hint = 'Showing ' + H.p.length + ' of ' + fmt(H.n) + ' forecasts. Hollow dots missed by more than ' + H.rim + ' km. Hover or tap a dot to find the same berg in all four.';
+    $('hits').innerHTML = WHO.map((n, k) => '<figure class="' + (k === 2 ? 'm' : '') + '"><svg viewBox="-100 -100 200 200" role="img" aria-label="' + n + ': typical miss ' + H.med[k] + ' km after ' + d + ' days">' +
+      '<circle class="rim" r="' + R + '"/><circle class="rim in" r="' + R / 2 + '"/><circle class="med" r="' + (H.med[k] * s).toFixed(1) + '"/>' +
+      H.p.map((p, i) => { let x = p[2 * k] * s, y = -p[2 * k + 1] * s; const r = Math.hypot(x, y), far = r > R; if (far) { x *= R / r; y *= R / r; }    // beyond the edge: hollow, on the edge
+        return '<circle class="dot' + (far ? ' far' : '') + '" data-i="' + i + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="1.7"/>'; }).join('') +
+      '<path class="aim" d="M-5 0H5M0-5V5"/></svg><figcaption>' + n + '<b>' + H.med[k] + ' km</b></figcaption></figure>').join('');
+    $('hitTxt').textContent = hint;
+    const near = e => { const v = e.target.closest('svg'); if (!v) return;
+      const b = v.getBoundingClientRect(), X = (e.clientX - b.left) / b.width * 200 - 100, Y = (e.clientY - b.top) / b.height * 200 - 100; let best = 8, at = -1;
+      v.querySelectorAll('.dot').forEach(c => { const q = Math.hypot(c.getAttribute('cx') - X, c.getAttribute('cy') - Y); if (q < best) { best = q; at = +c.dataset.i; } });
+      $('hits').querySelectorAll('.on').forEach(c => c.remove());
+      if (at < 0) { $('hitTxt').textContent = hint; return; }
+      $('hits').querySelectorAll('svg').forEach(g => { const c = g.querySelector('[data-i="' + at + '"]').cloneNode(); c.setAttribute('class', 'on'); c.removeAttribute('data-i'); c.setAttribute('r', 5); g.append(c); });
+      $('hitTxt').innerHTML = '<b>Berg ' + H.name[at] + '</b>, from ' + H.start[at] + '. Missed by: ' + ['stays put', 'trees', 'equation', 'both'].map((n, k) => n + ' ' + Math.round(Math.hypot(H.p[at][2 * k], H.p[at][2 * k + 1]))).join(', ') + ' km.'; };
+    $('hits').onpointermove = $('hits').onpointerdown = near;
+    $('hits').onpointerleave = e => { if (e.pointerType === 'mouse') { $('hits').querySelectorAll('.on').forEach(c => c.remove()); $('hitTxt').textContent = hint; } };
   };
-  $('accSeg').onclick = e => { const b = e.target.closest('button'); if (b) draw(b.dataset.p); };
-  draw('all'); }
+  $('accSeg').onclick = e => { const b = e.target.closest('button'); if (b && HIT) draw(b.dataset.d); };
+  fetch('misses.json').then(r => r.json()).then(j => { HIT = j; draw('30'); }).catch(() => { $('hitTxt').textContent = 'The chart could not load. The scores are in the fold-out below.'; }); }
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
