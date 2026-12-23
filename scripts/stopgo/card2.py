@@ -1,6 +1,6 @@
 """Force map accuracy card with comparators: stays put, boosted trees, physics model (hykg), half-half mix. Moving bergs, same starts, median miss km; family-block 95% intervals."""
 import json, numpy as np, pandas as pd
-R="C:/Users/miche/iceberg-drift/out/forces/"; FAM=pd.read_parquet(R+"fixes.parquet",columns=["seg","family"]).groupby("seg").family.first()
+import os; MODEL=os.environ.get("MODEL","hykg"); R="C:/Users/miche/iceberg-drift/out/forces/"; FAM=pd.read_parquet(R+"fixes.parquet",columns=["seg","family"]).groupby("seg").family.first()
 def gm(c,it=40):
     m=c.mean(1)
     for _ in range(it): q=1/np.maximum(np.hypot(*(c-m[:,None]).transpose(2,0,1)),1e-6); m=(c*q[...,None]).sum(1)/q.sum(1)[:,None]
@@ -10,7 +10,7 @@ L=lambda p: dict(np.load(p,allow_pickle=True)); out={}
 for h in (30,90):
     s="" if h==30 else f"_d{h}"; A={}
     for w in "ABC":
-        z=L(f"{R}stopgo/detail_x_{w}_{w}_m_hykg{s}.npz"); t=L(f"{R}detail_x_B_mc_treesplushistcloud_past{s}.npz") if w=="B" else L(f"{R}detail_x_{w}_mc_treesplushist_past{s}.npz")
+        z=L(f"{R}stopgo/detail_x_{w}_{w}_m_{MODEL}{s}.npz"); t=L(f"{R}detail_x_B_mc_treesplushistcloud_past{s}.npz") if w=="B" else L(f"{R}detail_x_{w}_mc_treesplushist_past{s}.npz")
         if "cl" not in t: print(w,h,"trees keys",list(t)); raise SystemExit
         key=lambda q: pd.MultiIndex.from_arrays([q["seg"].astype(str),q["day0"].astype(int)]); j=key(t).get_indexer(key(z)); assert (j>=0).all() and np.allclose(t["x0"][j],z["x0"]) and np.allclose(t["xe"][j],z["xe"])
         k=~z["gpast"].astype(bool); c=z["cl"][k].astype(float); ct=t["cl"][j][k].astype(float); y=z["xe"][k]; n=min(c.shape[1],ct.shape[1]); d=lambda p: np.hypot(*(y-p).T); f=FAM.reindex(z["seg"][k].astype(str)).fillna("?").to_numpy(object).astype(str)

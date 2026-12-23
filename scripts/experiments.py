@@ -38,6 +38,7 @@ def coast_dist(P):                           # km to the coastline (same as eval
                 x_, y_ = tr_.transform(lo_, la_); pts.append(np.c_[x_, y_] / 1000)
     return cKDTree(np.concatenate(pts)).query(P)[0]
 HF, KR, M, H = float(A.get("hf", 400)), float(A.get("kr", 250)), int(A.get("m", 8)), int(A.get("season", 0))
+MEMSH = "memsh" in A                          # memsh: push along the velocity of the past ~memtau days, in shallow water only (2x2 matrix x exp(-depth/500 m))
 DRAG, SHF, WIND, ISO, PASTIS = ("drag" in A), ("shalfric" in A), ("wind" in A), ("isobath" in A), ("pastis" in A)
 ERR, S4, DIAG, SPRO = ("err" in A) or PASTIS, ("seasons4" in A), ("diag" in A), ("sprofile" in A)   # PASTIS needs the error step
 ALLENDS, GROUND = ("allends" in A), ("ground" in A)   # allends: score against the real position 30 days on, grounded or not; ground: bergs can ground and break free
@@ -55,7 +56,9 @@ assert not SISO or ISO, "sisobath needs isobath"
 assert not (S4 and H), "use either seasons4 or season=H"
 SEASON_OF = lambda d: ((pd.Timestamp("1976-01-01") + pd.to_timedelta(np.asarray(d), "D")).month.values % 12) // 3   # 0 DJF 1 MAM 2 JJA 3 SON
 DEEP, STEP, PRESET, MEM = float(A.get("deepslow", 0)), int(A.get("step", 15)), A.get("preset", "model-free"), float(A.get("mem", 1))
-TRAIN_END, V0Y, V1Y = {"A": (2013, 2014, 2017), "B": (2009, 2010, 2013), "F": (2017, 2018, 2026), "C": (2017, 1992, 1999), "N": (2017, 2026, 2026), "ALL": (2100, None, None)}[WIN]   # C: clean backcast test, trained on 2000-2017   # ALL: deployment fit, no test
+TRAIN_END, V0Y, V1Y = {"A": (2013, 2014, 2017), "B": (2009, 2010, 2013), "F": (2017, 2018, 2026), "C": (2017, 1992, 1999), "N": (2017, 2026, 2026), "ALL": (2100, None, None)}[WIN]
+if "testyr" in A: V0Y, V1Y = map(int, A["testyr"].split("-"))   # testyr=2000-2009: forecast from other starts with the same fit (calibration on training years)
+# C: clean backcast test, trained on 2000-2017   # ALL: deployment fit, no test
 DAYS, NP, SUB, OMEGA = int(A.get("days", 30)), int(A.get("np", 300)), 4, 2 * np.pi / 365.25   # np=N: paths per forecast (fewer for quick tuning)   # days=N: forecast horizon
 HO = A.get("holdout")                                      # holdout=W:E,W:E (deg E): no training data inside these longitude sectors; test starts only inside them
 DRF, THIN = ("drifter" in A), ("thin" in A)                # drifter: NOAA drifter surface-current map as an input (2x2 matrix); thin: where training data are thin the force fades, so the berg keeps its velocity
@@ -89,6 +92,9 @@ if ICEF:                                     # sea-ice concentration of the mont
     ice_f = Ice(RAW); assert ice_f.ok, "no raw/seaice"
     IC = np.nan_to_num(ice_f.at(allfx.x.values, allfx.y.values, allfx.day.values)); assert IC.min() >= 0 and IC.max() <= 1.01, (IC.min(), IC.max())
 tr = allfx[keep & (yr(allfx.day) <= TRAIN_END) & (yr(allfx.day) >= TRAINFROM) & ~HOM].copy()
+if "cleanfree" in A:                         # cleanfree: the flag looks 30 days ahead, so the end of every stop is labelled free; drop those days from the force fit
+    from stopgo.why_stops import spells
+    _on = spells(allfx)[0]; print(f"cleanfree: {_on[tr.index.values].mean():.1%} of {len(tr)} training fixes lie inside a stop, dropped", flush=True); tr = tr[~_on[tr.index.values]].copy()
 fx = allfx[~allfx.grounded.values].reset_index(drop=True)            # validation starts: the usual moving positions
 season = lambda d: np.stack([f((h + 1) * OMEGA * np.asarray(d, float)) for h in range(H) for f in (np.cos, np.sin)], -1)
 EX = {}
@@ -153,7 +159,7 @@ if MTAU:
         else:
             a_ = np.exp(-dd_[k_] / MTAU); MA[k_] = a_ * MA[k_ - 1] + (1 - a_) * vv_[k_]
     assert np.isfinite(MA).all()
-    if not MOBCLS:
+    if not MOBCLS or MEMSH:
         tr[["mx", "my"]] = MA[tr.index.values]; EX["mem"] = ["mx", "my"]
     MFX = MA[~allfx.grounded.values]                  # aligned with fx rows (forecast starts)
     if HTAU:
@@ -343,6 +349,7 @@ def feats(xp, x, v, ex):
     if ICEF: blocks.append(mat(xp, v * ex["ice"]))
     if SAM: blocks += [F * ex["sam"][..., None], mat(xp, v * ex["sam"])]
     if ICED: blocks.append(mat(xp, ex["icev"]))
+    if MEMSH: blocks.append(mat(xp, ex["mem"] * shallow(xp, x)[..., None]))
     return xp.concatenate(blocks, -1)
 
 NBLK = 4 if S4 else 1 + 2 * H
@@ -395,6 +402,8 @@ SAM_OFF = o
 if SAM: units += [("SAM x drift map", list(range(o, o + NF))), ("SAM x friction", list(range(o + NF, o + NF + 4)))]; o += NF + 4
 IV_OFF = o
 if ICED: units.append(("sea-ice drift", list(range(o, o + 4)))); o += 4
+MS_OFF = o
+if MEMSH: units.append(("recent velocity x shallow", list(range(o, o + 4)))); o += 4
 NT = o
 print(f"[{WIN}] {NAME}: basis {BASIS}, {NT} terms ({NF} field x {NBLK} season blocks + {NT - OFF} velocity/wind); "
       f"training {len(tr)} positions to {TRAIN_END}", flush=True)
@@ -577,6 +586,19 @@ if GROUND:                                   # daily chances to ground / break f
     hsA = grid_at(np, GRID, "hs", allfx[["x", "y"]].values); bA = np.digitize(hsA, E_G)
     nx_ = (allfx.seg.to_numpy(object)[1:] == allfx.seg.to_numpy(object)[:-1]) & (np.diff(allfx.day.values) == 1) & (yr(allfx.day)[:-1] <= TRAIN_END) & (yr(allfx.day)[:-1] >= TRAINFROM) & ~HOM[:-1]
     g0_, g1_, b0_ = allfx.grounded.values[:-1][nx_], allfx.grounded.values[1:][nx_], bA[:-1][nx_]
+    STOPS = "stops" in A                      # stops: entries and exits measured on the same real stops (stopgo/why_stops.py); without it exits of new stops use the rate of bergs already still for 30 days
+    if STOPS:
+        assert "relseason" in A and "relreal" in A, "stops needs relseason and relreal"
+        from stopgo.why_stops import spells
+        on_, beg_ = spells(allfx); same_ = on_[1:] & on_[:-1] & (beg_[1:] == beg_[:-1])
+        g0_, g1_ = same_[nx_], on_[1:][nx_]
+        a0_ = (allfx.day.values - beg_)[:-1][nx_]; yng_ = on_[:-1][nx_] & (a0_ < 60)
+    PASTMOVE = "pastmove" in A                # pastmove: entries and exits of stops also by the net distance covered in the past 30 days, a state each path carries
+    assert not PASTMOVE or STOPS, "pastmove needs stops"
+    E_PM = [15, 30, 60, 120]
+    PGM = [float(q_) for q_ in A["pgm"].split(",")] if "pgm" in A else None   # pgm=a,b: multiplier on the daily stop chance under / over 600 m, set on training starts
+    LEAVE15 = "leave15" in A                  # leave15: a released path cannot stop again within 15 km of its last stop, as recorded stops are counted
+    assert not LEAVE15 or PASTMOVE, "leave15 needs pastmove"
     PG = np.array([((~g0_) & g1_ & (b0_ == q)).sum() / max(((~g0_) & (b0_ == q)).sum(), 1) for q in range(6)])
     PF = np.array([(g0_ & (~g1_) & (b0_ == q)).sum() / max((g0_ & (b0_ == q)).sum(), 1) for q in range(6)])
     print("ground/day", PG.round(4).tolist(), "free/day", PF.round(4).tolist(), flush=True)
@@ -653,6 +675,20 @@ if TWO:                                       # all rates from training years; t
                 RL = np.array([[.72, .62, .51, .51]] * 3 if A["relreal"] == "1" else [[.65, .48, .31, .31], [.77, .70, .64, .64], [1, 1, 1, 1]])
                 PFD = 1 - (1 - (1 - (1 - PFD) ** 30) * RL[None]) ** (1 / 30)
                 k_ = np.arange(len(P0)) // (len(P0) // 6) < 2; P0 = np.where(k_, 1 - (1 - P0) * .62, P0)     # start bins that moved < 15 km in the past 30 days
+            if STOPS:
+                w0_ = WARM(allfx.day.values)[:-1][nx_]
+                def _py(q, s):
+                    for m_ in (yng_ & (b0_ == q) & (w0_ == s), yng_ & (b0_ == q), yng_):
+                        if m_.sum() >= 300: return 1 - (1 - (1 - (1 - (~g0_[m_]).mean()) ** 30) * .72) ** (1 / 30)
+                PY = np.array([[_py(q, s) for s in range(2)] for q in range(6)])
+                if PASTMOVE:
+                    pmA = np.digitize(np.nan_to_num(d30A, nan=45.0), E_PM); first_ = pd.Series(np.arange(len(allfx))).groupby([pd.Series(sgA), pd.Series(beg_)]).transform("min").values   # past move when the stop began
+                    kn_ = np.isfinite(d30A); p0_, kn0_ = pmA[:-1][nx_], kn_[:-1][nx_]; fi_ = np.where(on_, np.nan_to_num(first_), 0).astype(int)[:-1][nx_]; pe_, kne_ = pmA[fi_], kn_[fi_]
+                    ee_ = PGV[b0_, s0_]; xe_ = PY[b0_, w0_] / .72           # PY carries the radar share, the recorded exits do not
+                    ENR = np.array([[(g1_ & ~g0_ & kn0_ & (b0_ // 3 == d_) & (p0_ == k)).sum() / max(ee_[~g0_ & kn0_ & (b0_ // 3 == d_) & (p0_ == k)].sum(), 1e-9) for k in range(5)] for d_ in range(2)])
+                    EXR = np.array([(~g0_ & yng_ & kne_ & (pe_ == k)).sum() / max(xe_[yng_ & kne_ & (pe_ == k)].sum(), 1e-9) for k in range(5)])
+                    print("pastmove: entry ratio by past 30-day move (0-15, 15-30, 30-60, 60-120, 120+ km), under / over 600 m", ENR.round(2).tolist(), "events", [[int((g1_ & ~g0_ & kn0_ & (b0_ // 3 == d_) & (p0_ == k)).sum()) for k in range(5)] for d_ in range(2)], "| exit ratio", EXR.round(2).tolist(), flush=True)
+                print("stops: free/day in the first 60 days, depth x half-year", PY.round(4).tolist(), "stop days", int(yng_.sum()), flush=True)
             print("free/day by stuck age", E_AGE, PFD.mean((0, 1)).round(4).tolist(), "n per age bin", np.bincount(abA[ps], minlength=len(E_AGE) + 1).tolist(), flush=True)
         if HDUR:
             E_R = [30, 90]
@@ -782,6 +818,7 @@ if BATCH:
 JAXF = "jax" in A                               # jax: the batched forecast's physics substeps compiled with JAX (numpy still draws the noise and rolls the stuck/free dice)
 assert not JAXF or BATCH, "jax needs batch"
 assert BATCH or not ICED, "iced needs batch"
+assert not MEMSH or (BATCH and MTAU), "memsh needs batch and memtau"
 assert BATCH or "gv4" not in A, "gv4 needs batch"
 assert BATCH or (HZS == 1.0 and FSC == 1.0), "hzs/fsc: batch path only"
 assert not JAXF or not (DRAG or DRF or ISOEW or FRH or SLH or MEMH or HTAU or THIN), "jax: these terms run only on the numpy path"   # shortcut: only the terms of the current best model are ported; port others when a run needs them
@@ -801,6 +838,7 @@ if JAXF:
                      for kk, o_ in ((1, CL_OFF), (2, CL_OFF + NFc_ + 4))]
     if SAM: JC["samf"], JC["samv"] = jnp.asarray(c[SAM_OFF:SAM_OFF + NF]), jnp.asarray(c[SAM_OFF + NF:SAM_OFF + NF + 4].reshape(2, 2))
     if ICED: JC["iced"] = jnp.asarray(c[IV_OFF:IV_OFF + 4].reshape(2, 2))
+    if MEMSH: JC["memsh"] = jnp.asarray(c[MS_OFF:MS_OFF + 4].reshape(2, 2))
     def force_j(x, v, sea, m, sm, fsc, iv):          # force_b in JAX (fsc is an input, so a tuning grid reuses one compiled step)
         f = fsc * jnp.stack([grid_at(jnp, JC["FG"], "x", x), grid_at(jnp, JC["FG"], "y", x)], -1) + v @ JC["Gm"].T
         if SHF: f = f + (v * shallow(jnp, x)[:, None]) @ JC["shf"].T
@@ -815,6 +853,7 @@ if JAXF:
                 if fg is not None: corr = corr + fsc * jnp.stack([grid_at(jnp, fg, "x", x), grid_at(jnp, fg, "y", x)], -1)
                 f = f + jnp.where((k == kk)[:, None], corr, 0.0)
         if ICED: f = f + iv @ JC["iced"].T
+        if MEMSH: f = f + (m * shallow(jnp, x)[:, None]) @ JC["memsh"].T
         if SAM: f = f + sm[:, None] * (fields(jnp, x) @ JC["samf"] + v @ JC["samv"].T)
         return f
     @jax.jit
@@ -845,11 +884,13 @@ def force_b(x, v, tk, m=None, hd=None, sm=None, iv=None):   # force() for many s
     if MEMH: f = f + np.einsum("nij,j->ni", memf(np, x, m), c[MH_OFF:MH_OFF + 4 * NM])
     if HTAU: f = f + hd @ c[HD_OFF:HD_OFF + 4].reshape(2, 2).T
     if ICED: f = f + iv @ c[IV_OFF:IV_OFF + 4].reshape(2, 2).T
+    if MEMSH: f = f + (m * shallow(np, x)[:, None]) @ c[MS_OFF:MS_OFF + 4].reshape(2, 2).T
     if SAM: f = f + sm[:, None] * (fields(np, x) @ c[SAM_OFF:SAM_OFF + NF] + v @ c[SAM_OFF + NF:SAM_OFF + NF + 4].reshape(2, 2).T)
     if THIN: f = f * (1 - grid_at(np, TG, "w", x))[:, None]
     return f
 RSLOW = float(A.get("relslow", 1))             # relslow=0.6: a berg freed less than 30 days ago covers 0.6 of the usual distance per day
 assert (HDUR and GV and "batch" in A) or not ({"reground", "relslow"} & set(A)), "reground and relslow need hdur, groundv and batch"
+assert BATCH_ARG or "stops" not in A, "stops needs batch"
 assert HDUR or "relseason" not in A, "relseason needs hdur"
 def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") for every k in ks; None where a start blew up
     B = len(ks); i0v = np.array([S[k][0] for k in ks]); rep = lambda a: np.repeat(np.asarray(a), n, axis=0)
@@ -857,11 +898,19 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
     rgs = [np.random.default_rng([SEED, 5000 + k] if SEED else 5000 + k) for k in ks]
     x = rep(Xv[i0v]).astype(float); v = rep(np.array([v0(i) for i in i0v])).astype(float)
     stuck = rep(np.array([bool(STUCK0 and GPAST[i]) for i in i0v]))
+    if PASTMOVE:                              # the last 31 daily positions of every path; before the start: the real track (gaps interpolated, before its first fix: extended with the start velocity)
+        ph_ = []
+        for i in i0v:
+            j = i
+            while j > 0 and seg[j - 1] == seg[i] and day[i] - day[j - 1] <= 33: j -= 1
+            q_ = day[i] - np.arange(30, -1, -1); p_ = np.stack([np.interp(q_, day[j:i + 1], Xv[j:i + 1, c_]) for c_ in (0, 1)], -1); p_ = p_ + np.minimum(q_ - day[j], 0)[:, None] * v0(i); ph_.append(p_)
+        ph_ = np.array(ph_); hist = [rep(ph_[:, k]) for k in range(31)]; pm0_ = np.hypot(*(hist[-1] - hist[0]).T); pent = np.digitize(pm0_, E_PM)
     if "gcls" in A: d0c_ = rep(np.nan_to_num(d30A[i0v], nan=0.0)); mov0 = d0c_ >= 15; kc0 = np.digitize(d0c_, E_C)
     past4 = [x - k_ * rep(DX4[i0v]) for k_ in (4, 3, 2, 1, 0)] if GV and GV4 else None   # day-end positions, oldest first
-    age = rep(AGE[i0v].astype(float)) if HDUR else None; rel = rep(REL[i0v]) if HDUR else None
+    age = rep(AGE[i0v].astype(float)) if HDUR else None; rel = rep(REL[i0v]) if HDUR else None; own = rep(AGE[i0v] == 0) if HDUR else None   # own: the stop began in the forecast
     if TWO:
         stuck = np.concatenate([rg.random(n) < P0[kA[i]] for rg, i in zip(rgs, i0v)]); dice = rep(day[i0v] - 30); dmo = ice.month_of(dice)
+    if LEAVE15: anc = np.where(stuck[:, None], x, np.nan)      # where the last stop was; nan: none, or already 15 km away
     m = rep(MFX[i0v]).astype(float) if MTAU else None
     hd = rep(HFX[i0v]).astype(float) if HTAU else None
     sm = rep(np.array([samprev(day[i]) for i in i0v])) if SAM else None
@@ -901,13 +950,21 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
             ibv = np.digitize(ice.at(xs[:, 0], xs[:, 1], dice, mo=dmo), E_I) if TWO else None
             if "relseason" in A: ibv = WARM(np.array([day[i] + st // SUB for i in i0v])).repeat(n)
             if "reground" in A: pg = np.minimum(pg * RR[q, np.digitize(rel, E_R)], 1.0)
+            if "nostick" in A: pg = np.zeros_like(pg)      # nostick: diagnosis only, free paths never stop
+            if PASTMOVE:
+                hist = hist[1:] + [xs.copy()]; pmc = np.digitize(np.hypot(*(hist[-1] - hist[0]).T), E_PM); pg = np.minimum(pg * ENR[q // 3, pmc], 1.0)
+            if PGM: pg = pg * np.where(q // 3 == 0, *PGM)
+            if LEAVE15: anc = np.where((np.hypot(*(xs - anc).T) >= 15)[:, None], np.nan, anc); pg = np.where(np.isfinite(anc[:, 0]), 0.0, pg)
             if "gcls" in A: pg = np.where(mov0, np.minimum(pg * CR[int(st // SUB >= 30), q // 3, kc0], 1.0), pg)
             pfree = PFD[q, ibv, np.digitize(age, E_AGE)] if HDUR else (PFI[q, ibv] if TWO else PF[q])
+            if STOPS: pfree = np.where(own & (age < 60), np.minimum(PY[q, ibv] * EXR[pent], 1.0) if PASTMOVE else PY[q, ibv], pfree); was_ = stuck
             if HCURE: pfree = np.where(perm, 0.0, np.where(trans, 1 - np.exp(-LAM[q]), pfree))
             if HZS != 1.0: pfree = np.minimum(pfree * HZS, 1.0)
             stuck = np.where(stuck, u >= pfree, u < pg)
             if HCURE: perm, trans = perm & stuck, trans & stuck
-            if HDUR: age = np.where(stuck, age + 1, 0.0); rel = np.where(stuck, 0.0, rel + 1)
+            if HDUR: age = np.where(stuck, age + 1, 0.0); rel = np.where(stuck, 0.0, rel + 1); own = own | ~stuck
+            if PASTMOVE: pent = np.where(stuck & ~was_, pmc, pent)
+            if LEAVE15: anc = np.where((stuck & ~was_)[:, None], xs, anc)
         if st % SUB == SUB - 1 and (st + 1) // SUB in HZX: snap[(st + 1) // SUB] = x.copy()
         if not alive.all():                      # a blown-up start: park its paths so NaNs stay out of the shared lookups
             if not alive.any(): break

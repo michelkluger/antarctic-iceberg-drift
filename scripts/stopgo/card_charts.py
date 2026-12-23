@@ -1,6 +1,6 @@
 """Force map charts: three example bergs and the share of bergs within each distance (keys ex and err[90] of docs/forces/misses.json)."""
 import json, sys, numpy as np, pandas as pd
-R="C:/Users/miche/iceberg-drift/out/forces/"; fx=pd.read_parquet(R+"fixes.parquet",columns=["seg","name","day","x","y"]).sort_values(["seg","day"]); NAME=fx.groupby("seg").name.first()
+import os; MODEL=os.environ.get("MODEL","hykg"); R="C:/Users/miche/iceberg-drift/out/forces/"; fx=pd.read_parquet(R+"fixes.parquet",columns=["seg","name","day","x","y"]).sort_values(["seg","day"]); NAME=fx.groupby("seg").name.first()
 def gm(c,it=40):
     m=c.mean(1)
     for _ in range(it): q=1/np.maximum(np.hypot(*(c-m[:,None]).transpose(2,0,1)),1e-6); m=(c*q[...,None]).sum(1)/q.sum(1)[:,None]
@@ -9,7 +9,7 @@ L=lambda p: dict(np.load(p,allow_pickle=True)); out={"err":{}}; EX=None
 for h in (30,90):
     s="" if h==30 else f"_d{h}"; E=[]; 
     for w in "ABC":
-        z=L(f"{R}stopgo/detail_x_{w}_{w}_m_hykg{s}.npz"); t=L(f"{R}detail_x_B_mc_treesplushistcloud_past{s}.npz") if w=="B" else L(f"{R}detail_x_{w}_mc_treesplushist_past{s}.npz")
+        z=L(f"{R}stopgo/detail_x_{w}_{w}_m_{MODEL}{s}.npz"); t=L(f"{R}detail_x_B_mc_treesplushistcloud_past{s}.npz") if w=="B" else L(f"{R}detail_x_{w}_mc_treesplushist_past{s}.npz")
         key=lambda q: pd.MultiIndex.from_arrays([q["seg"].astype(str),q["day0"].astype(int)]); j=key(t).get_indexer(key(z)); assert (j>=0).all()
         k=~z["gpast"].astype(bool); c=z["cl"][k].astype(float); ct=t["cl"][j][k].astype(float); y=z["xe"][k]; n=min(c.shape[1],ct.shape[1]); P=[z["x0"][k],gm(ct),gm(c),gm(np.concatenate([c[:,:n:2],ct[:,:n:2]],1))]; e=np.stack([np.hypot(*(y-p).T) for p in P],1); E.append(e)
         if h==90 and w=="A":

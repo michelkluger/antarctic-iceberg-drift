@@ -700,3 +700,101 @@ shallow_tails.py, experiments.py gv4 and gcls; rules in PREREG.md. Starts under 
 ```
 
 **Does our track layout affect older results? No (2026-12-23).** SFI's docs list the methods that mix tracks laid end to end: infer(), strided estimates, the constant-noise preset, classify_dynamics, residual autocorrelation tests. Our main fit uses the default model-free preset, which is not on the list, and was already unchanged with shuffled lanes and 8-day gaps. classify_dynamics was rerun with one lane per track piece (classify_own_lane.py): underdamped both ways, memory 2.99 days both ways. The autocorrelation flags in old fit reports were not rechecked.
+
+## Does the coastal current explain why fast bergs near the coast go farther than the model? (2026-12-23, coastal.py, coastal_check.py)
+Rule in PREREG.md before the run. One try, windows A, B, C, F (all used before). Fast = over 60 km in the past 30 days, start in water under 500 m, model v8. Values are [95% family intervals].
+- **Fails its rule.** Shortfall on the GLORYS mean current x days (own past speed as rival), 30 d, n=219, 41 families: b +0.09 [-0.08, +0.29]; it beats only 49% of fits with currents from the wrong place. 90 d: +0.15 [-0.05, +0.35], beats 91%. Smallest effect the test could see: 0.20. The forecast step was not run.
+- Window B alone looks good (b +0.55, beats 98.5%) but has 5 families; A, C and F show nothing. Not evidence.
+- Leaving out stopped bergs and stopped paths changes nothing (b +0.10).
+- **Exploratory, where the shortfall is:** along the coast. 30 d: real +44 km, model +24, short by +20 [+10, +30]; 90 d: +139 against +57, short by +81 [+48, +114]. Not in every window: A -9 [-15, -1] at 30 d. Bergs that moved 15-60 km: +4 [-1, +9] at 30 d.
+- **Exploratory, can the test see the current?** Hardly. GLORYS against the real along-coast motion of the same fast bergs: match +0.06 (30 d), +0.13 (90 d). 13% of fast starts lie on its land. So this rules out the GLORYS mean current as an explanation or a fix, not the real coastal current.
+- **Exploratory, current measured from other families' bergs** (within 60 km, training years, known for 74% of fast starts): predicts real motion (b +0.52 [+0.41, +0.71], beats 100% of wrong places), but not clearly the shortfall (30 d +0.12 [-0.00, +0.32], beats 79%; 90 d +0.16 [+0.02, +0.33], beats 94%). The drift map already holds most of it.
+- Own past speed is the only term clear at both horizons in the main fit: +0.10 [+0.01, +0.23] at 30 d, +0.17 [+0.08, +0.29] at 90 d. Clear in C and F, not in A or B.
+- **Reading: open.** The model is too slow along the coast for bergs that are already fast. The mean current of the ocean model does not say why.
+
+## Does the model forget a berg's speed too quickly near the coast? (2026-12-23, memory_coast.py, stops_check.py)
+Rule in PREREG.md before the runs. Model v8, runs *_m_v8hz (same paths at days 7, 14, 30, 60, 90; day 90 identical to the saved v8). All four windows used before. Kept speed = slope of an interval's mean velocity on the past 30-day velocity. [95% family intervals]
+- **Fails its rule, and was too weak to settle it.** Fast bergs under 500 m, n=113, 22 families: fade (days 30-90 over days 0-7) real 0.70, model 0.51, difference +0.20 [-0.22, +0.60]; smallest visible effect 0.42.
+- **The gap is there in the first week:** kept speed real 0.53, model 0.29, gap +0.23 [+0.12, +0.37]; not from stops (real 9%, model 7% stopped). Control, right place but wrong berg: other bergs' past speed there takes over (+0.37 [+0.06, +0.51]), the berg's own drops to +0.03 [-0.07, +0.16]. This points to the local drift map being too slow, not to memory. Over all moving coastal bergs the control says the opposite (own +0.17 [+0.02, +0.28], others +0.04 [-0.09, +0.23]), so the place reading is not settled.
+- Reference group, not the primary: fast bergs over 500 m, n=1204, do fade less than the model (+0.12 [+0.06, +0.19]).
+- **Exploratory, seen in the breakdown, then checked: simulated bergs stop far too often.** Share with mean speed under 0.5 km/day, real / model:
+
+| Start | n (60-90) | Days 0-7 | 14-30 | 30-60 | 60-90 | Excess 60-90 |
+|---|---|---|---|---|---|---|
+| Fast, under 500 m | 160 | 12 / 11% | 15 / 32% | 14 / 47% | 16 / 61% | +46 [+35, +51] |
+| Moved 15-60 km, under 500 m | 422 | 38 / 30% | 39 / 50% | 50 / 61% | 55 / 71% | +16 [+5, +26] |
+| Fast, 500-2000 m | 792 | 6 / 5% | 8 / 13% | 9 / 20% | 11 / 29% | +17 [+14, +21] |
+| Fast, over 2000 m | 753 | 3 / 1% | 3 / 3% | 4 / 5% | 5 / 8% | +3 [+0, +5] |
+
+- Fast rows, days 60-90: same in all four windows and with limits 0.17 and 0.33 km/day. It builds up after the first week, which is why the 30-day checks (22 -> 15% frozen) looked nearly fixed.
+- Cause open: sticking too often, freeing too rarely, or drifting into shallow water. The earlier sentence "freezing isn't the main error" was about 30 days at 350-1000 m and does not hold at 60-90 days.
+- First try of window F used the wrong saved fit name and crashed; rerun with C_hy / C_m_ic as in v8.
+
+**Average miss added to the table (table_v8.py now prints family intervals for it).** New against old SFI, moving bergs, average miss: 90 d -3% [-8.4, -0.7 km] in A, -5% [-17.7, -2.1] in B, -2% [-10.1, +1.5] in C; 30 d B -3% [-5.5, -0.4]; 1 year -9% [-97, -15] in A, -10% [-112, -13] in B; 6 months C -2% [-21, +11]. None of the moving medians changes clearly. So the gain sits mostly in the big misses. 24 rows, not corrected for multiple tests.
+
+**Shape of the misses (2026-12-23, miss_shape.py, v8, moving bergs, windows A, B, C, F pooled).** Not Gaussian: sharper peak and longer tails. Within half a spread 56-60% (Gaussian 38%), beyond three spreads 1.8-1.9% (Gaussian 0.27%). Along the berg's own past direction the misses lean forward: mean +13 km at 30 d, +53 km at 90 d (median +5, +22), so the model is too slow on average; sideways mean -3 and -2 km. No family intervals.
+
+## Too many simulated stops: v9 to v12 (2026-12-23, night)
+Rules in PREREG.md. All against the best model before it; moving bergs, 90 days, pooled energy.
+| Version | Change | 90 d energy | Stopped excess, fast bergs under 500 m | Verdict |
+|---|---|---|---|---|
+| v9 | stops end at rates measured on stops that began during a drift | -0.3% [-0.6, +0.1] | +46 -> +32 pts | fails |
+| **v10** | stop and exit chances depend on the past 30-day move | **-0.5% [-0.8, -0.2]** | +46 -> +39 | **passes the score, fails the mechanism check** |
+| v11 | no new stop within 15 km of the last one | +0.0% [-0.2, +0.3] (vs v10) | +39 -> +30 | fails |
+| v12 | push along the past velocity in shallow water | not run | | fails at the fit: coefficient has the wrong sign, largest z 2.0 |
+
+- why_stops.py: my first suspect (entries counted several times) was wrong; entries per free day agree. Stops that begin during a drift last longer than simulated.
+- fast_entries.py, fast_exits.py (training years): stop chance per 1000 free days by past 30-day move (0-15, 15-30, 30-60, 60-120, 120+ km): 207, 39, 24, 10, 7. A berg that has moved fast stops rarely.
+- first_week.py: fast bergs under 500 m lose their speed in the first week even with sticking off (kept share 0.31 against 0.53 real). At 500-2000 m the model without sticking keeps the right speed at every interval.
+- lean_check.py: **the lean of the misses was overstated by a quarter.** Against the cloud mean the model falls 37 km short at 90 days [22, 48], not 49; the rest is the skew of the cloud. With sticking off: +8 km [-6, +19]. So the stop rules cause most of the shortfall, except for starts over 3500 m (+41 km [+5, +80] without sticking).
+- stop_years.py: bergs stopped as often in 2000-09 as in the test years (10% at 500-2000 m); the model gives 23-28%. The rates are right, the simulation overuses them. Next: v13, calibrating the simulated share on training years.
+
+## The stuck flag looked ahead: v13 and v14 (2026-12-23, night) - v14 is the new best physics model
+**The mistake (ours).** `grounded` means "still within 15 km 30 days later". So about the last 30 days of every stop were labelled free, and we fitted the free drift on them (label_tail.py, years to 2013): 52% of the free days under 350 m, 36% at 350-600 m, 31% at 600-1000 m, 10% at 1-2 km, 3% deeper; 18-20% of all training days. Without them free bergs move 1.49, 1.26, 1.27, 1.08 and 1.02 times as fast. The forecast then added stops on top.
+- **The slow month after a release is real.** Dated honestly (first day 15 km away) the 30-day distance is 0.40 [0.38, 0.42] (median ratio) or 0.52 [0.47, 0.58] (ratio of means) of the usual one; we had said 0.6.
+- **v13 = v10 + stop chance calibrated by simulation** on 2000-2009 training starts: multipliers 0.34-0.42, so the measured rates were used about 2.6 times too strongly. Stops now right (500-2000 m 13% against 11% real; v10 24%), but moving 90 d energy -0.4% [-1.3, +0.9] and stuck +1.9% [+0.2, +4.1]: fails.
+- **v14 = v13 + force fit on clean days** (cleanfree; relslow 0.5). Moving bergs, four windows:
+| Against | 30 d energy | 90 d energy | 30 d average | 90 d average | medians |
+|---|---|---|---|---|---|
+| v10 | **-2.2% [-3.4, -1.3]** | **-3.4% [-5.2, -2.0]** | **-2.4% [-3.7, -1.5]** | **-3.5% [-5.4, -1.9]** | -1.6%, -0.6%, not clear |
+| control v14c (same refit, stopped days kept) | **-1.0% [-1.6, -0.5]** | **-1.9% [-3.1, -0.8]** | **-0.9% [-1.7, -0.4]** | **-2.0% [-3.2, -0.8]** | not clear |
+- Every window improves on v10 at 90 d (A -1.8, B -2.0, C -4.9, F -5.3%). Stuck: 30 d -0.5% [-0.9, -0.2], 90 d -0.1% [-1.5, +1.2]; B +3.7%.
+- The control also beats v10 (-1.5% [-3.5, -0.0]): refitting all terms together helps too. A bit more than half of the gain is the clean days.
+- **My mechanism check failed:** the model still falls 37 km short at 500-2000 m (v10 48, needed 16). So the clean days help, but not only through the speed I had in mind.
+- 2026 positions, v14 frozen: 28 d moving (n=68, 13 families) energy **-5.3% [-8.0, -3.1]** vs v5, median 75.0 km (v5 84.3, older SFI 85.5, stays put 146.8). 91 d (n=46): +0.7% [-6.4, +9.0], no gain. The 90% area of stuck bergs holds only 53% at 28 d.
+- deep_short.py: the shortfall over 3500 m is not in the training years; at 500-2000 m it is (34-42 km), so that one is the model's.
+- Seven versions were tried on the same four windows this night (v9-v14 and the control). The 2026 result is the only test on positions not used for choosing.
+
+**v15 = v14 + drift map refitted on clean days: fails.** Moving 90 d energy **+1.4% [+0.4, +2.7]** (A +2.8, B -0.5, C +1.8, F +1.3), 30 d +0.3% [-0.0, +0.8], average miss 90 d +1.8% [+0.6, +3.4], stuck 90 d **+1.7% [+0.8, +2.9]**. The shortfall at 500-2000 m barely moves (37.5 to 33.9 km). So cleaning helps the 35 physical terms but not the 1000-bump map. We do not know why; removing 18-20% of the days leaves the bumps less data near the coast, which is one untested guess. The map keeps all days.
+
+**Full table, v14 against the SFI of the old table and the trees** (table_v8.py v14; moving and stuck, all horizons). Average miss of moving bergs at 30 and 90 days is clearly lower than the old SFI in all six rows (-4 to -8%); medians -0 to -6%, one clear (1992-99, 30 d). Against the trees' average: clearly better in three rows (2014-17 30 and 90 d, 2010-13 90 d), tied elsewhere at 7-90 d and 1 y. Still clearly worse than trees for moving bergs at 6 months in 1992-99 (average 300 against 251 km). 90% areas of moving bergs hold 79-90%.
+```
+2014-17  7d moving n=1514 old 16.9 new 16.7 trees 16.5 stay 19.2 | new-trees [-0.8,1.2] tie | new-old -1% [-0.8,0.5] tie | cov old/new/trees 84/82/85 | mean 26.3/26.3/26.8, new-old +0% [-0.4,0.4] tie, new-trees [-1.3,0.2] tie
+2014-17  7d stuck  n=1647 old 0.0 new 0.0 trees 0.8 stay 0.0 | new-trees [-1.2,-0.3] better | new-old -2% [-0.5,-0.0] better | cov old/new/trees 94/81/84 | mean 4.0/4.0/4.1, new-old -1% [-0.1,-0.0] better, new-trees [-0.2,-0.1] better
+2014-17 30d moving n=1432 old 49.4 new 49.2 trees 51.6 stay 63.0 | new-trees [-6.3,1.6] tie | new-old -0% [-3.8,1.4] tie | cov old/new/trees 84/87/86 | mean 74.5/71.1/74.9, new-old -5% [-5.4,-1.2] better, new-trees [-6.5,-1.5] better
+2014-17 30d stuck  n=1543 old 4.1 new 4.1 trees 5.2 stay 4.0 | new-trees [-1.9,-0.7] better | new-old -1% [-0.0,0.0] tie | cov old/new/trees 94/84/83 | mean 12.0/11.5/13.0, new-old -4% [-1.0,0.1] tie, new-trees [-2.3,-0.7] better
+2014-17 90d moving n=1352 old 111.2 new 107.6 trees 124.5 stay 171.6 | new-trees [-25.6,0.8] tie | new-old -3% [-14.3,5.2] tie | cov old/new/trees 81/89/87 | mean 173.6/162.2/179.6, new-old -7% [-15.9,-4.6] better, new-trees [-24.8,-8.9] better
+2014-17 90d stuck  n=1463 old 8.2 new 8.0 trees 15.2 stay 8.0 | new-trees [-9.7,-4.1] better | new-old -3% [-0.6,-0.0] better | cov old/new/trees 93/88/82 | mean 33.7/33.8/39.7, new-old +0% [-0.3,0.7] tie, new-trees [-8.1,-3.4] better
+2014-17 365d moving n=549 old 458.2 new 375.2 trees 417.7 stay 686.9 | new-trees [-116.8,37.1] tie | new-old -18% [-174.1,93.4] tie | cov old/new/trees 64/88/85 | mean 669.3/518.5/541.4, new-old -23% [-228.7,-30.8] better, new-trees [-97.3,44.6] tie
+2014-17 365d stuck  n=660 old 16.6 new 17.1 trees 105.6 stay 16.5 | new-trees [-216.1,-36.1] better | new-old +3% [-0.0,1.5] tie | cov old/new/trees 83/89/79 | mean 179.0/178.8/281.2, new-old -0% [-1.4,0.8] tie, new-trees [-178.5,-35.6] better
+2010-13  7d moving n=864 old 21.4 new 20.6 trees 21.6 stay 27.5 | new-trees [-3.2,0.4] tie | new-old -4% [-1.6,0.2] tie | cov old/new/trees 78/79/83 | mean 32.5/32.0/33.0, new-old -2% [-1.0,0.1] tie, new-trees [-2.4,0.4] tie
+2010-13  7d stuck  n=917 old 3.0 new 3.0 trees 3.2 stay 3.0 | new-trees [-0.4,0.0] tie | new-old -0% [-0.0,0.0] tie | cov old/new/trees 91/70/72 | mean 4.1/4.1/4.3, new-old -0% [-0.0,0.0] tie, new-trees [-0.5,-0.1] better
+2010-13 30d moving n=896 old 63.3 new 62.1 trees 61.7 stay 89.7 | new-trees [-5.6,8.0] tie | new-old -2% [-3.9,2.0] tie | cov old/new/trees 80/85/87 | mean 90.8/87.5/90.2, new-old -4% [-6.8,-0.3] better, new-trees [-6.4,3.5] tie
+2010-13 30d stuck  n=923 old 4.5 new 4.5 trees 6.2 stay 4.5 | new-trees [-3.7,-0.5] better | new-old -0% [-0.1,0.0] tie | cov old/new/trees 96/80/79 | mean 8.9/8.8/11.3, new-old -1% [-0.2,-0.0] better, new-trees [-4.7,-0.9] better
+2010-13 90d moving n=855 old 154.2 new 145.4 trees 164.4 stay 266.7 | new-trees [-32.4,2.2] tie | new-old -6% [-23.3,9.9] tie | cov old/new/trees 73/80/87 | mean 227.8/211.4/236.0, new-old -7% [-23.9,-3.4] better, new-trees [-35.6,-3.5] better
+2010-13 90d stuck  n=881 old 7.0 new 6.2 trees 14.8 stay 6.1 | new-trees [-23.2,-3.2] better | new-old -12% [-2.0,-0.1] better | cov old/new/trees 97/88/85 | mean 24.7/21.1/38.1, new-old -15% [-8.7,-0.1] better, new-trees [-31.9,-5.5] better
+2010-13 365d moving n=367 old 696.4 new 492.4 trees 613.0 stay 970.1 | new-trees [-277.8,64.3] tie | new-old -29% [-349.0,26.5] tie | cov old/new/trees 55/80/82 | mean 804.8/642.9/707.3, new-old -20% [-237.6,-29.5] better, new-trees [-228.5,71.7] tie
+2010-13 365d stuck  n=431 old 12.3 new 13.1 trees 122.7 stay 11.6 | new-trees [-584.6,-30.9] better | new-old +7% [-0.1,4.4] tie | cov old/new/trees 84/84/70 | mean 161.3/162.9/416.7, new-old +1% [-7.7,8.9] tie, new-trees [-436.9,-70.6] better
+1992-99  7d moving n=1020 old 16.1 new 15.8 trees 15.1 stay 20.7 | new-trees [-0.5,1.6] tie | new-old -2% [-1.1,0.4] tie | cov old/new/trees 89/89/91 | mean 22.5/21.8/21.5, new-old -3% [-1.2,-0.1] better, new-trees [-0.3,0.9] tie
+1992-99  7d stuck  n=1417 old 0.0 new 0.0 trees 0.2 stay 0.0 | new-trees [-0.2,-0.1] better | new-old -0% [-0.0,0.0] tie | cov old/new/trees 98/95/97 | mean 0.9/0.9/1.1, new-old +1% [-0.0,0.1] tie, new-trees [-0.3,-0.2] better
+1992-99 30d moving n=957 old 58.5 new 55.0 trees 53.4 stay 77.4 | new-trees [-4.1,7.1] tie | new-old -6% [-6.9,-0.1] better | cov old/new/trees 86/90/90 | mean 76.4/73.2/72.6, new-old -4% [-5.5,-1.0] better, new-trees [-4.7,6.1] tie
+1992-99 30d stuck  n=1378 old 0.0 new 0.0 trees 1.3 stay 0.0 | new-trees [-2.1,-0.9] better | new-old -0% [-0.0,0.0] tie | cov old/new/trees 98/92/94 | mean 3.8/3.9/5.4, new-old +2% [-0.0,0.3] tie, new-trees [-2.1,-0.9] better
+1992-99 90d moving n=796 old 125.6 new 118.9 trees 120.9 stay 192.6 | new-trees [-17.2,16.9] tie | new-old -5% [-17.6,13.2] tie | cov old/new/trees 80/90/89 | mean 177.3/163.1/169.2, new-old -8% [-27.2,-2.2] better, new-trees [-22.5,8.9] tie
+1992-99 90d stuck  n=1269 old 0.0 new 0.0 trees 4.0 stay 0.0 | new-trees [-9.5,-2.2] better | new-old -0% [-0.0,0.0] tie | cov old/new/trees 98/96/93 | mean 12.6/12.4/16.9, new-old -1% [-1.3,0.7] tie, new-trees [-8.2,-1.5] better
+1992-99 180d moving n=317 old 194.0 new 210.0 trees 172.6 stay 411.5 | new-trees [3.5,77.3] worse | new-old +8% [-44.4,57.7] tie | cov old/new/trees 76/90/90 | mean 325.3/300.5/251.0, new-old -8% [-61.3,15.5] tie, new-trees [24.6,77.8] worse
+1992-99 180d stuck  n=575 old 4.3 new 0.0 trees 30.2 stay 0.0 | new-trees [-54.2,-8.3] better | new-old -100% [-16.5,-0.0] better | cov old/new/trees 96/97/81 | mean 31.9/25.9/68.9, new-old -19% [-18.6,0.4] tie, new-trees [-94.0,-8.1] better
+```
+
+**Written up (2026-12-23, morning).** Force map live (8c042dd): fourth chart (shape of the misses) and all scores moved to v14. Paper: new sections 5.43 (shape of the misses, chart), 5.44 (coastal current and speed memory, both failed), 5.45 (free drift fitted on stopped days), 5.46 (v14, its failed mechanism check, v13 and v15 failures, 2026 result); one abstract paragraph; 0.6 corrected to about half in the abstract and pointed at from 5.45. The scripts, pass rules and this log since d270c6c are not pushed.
+Over the three old windows v14 beats the trees' median at 90 d (122 against 132 km, difference -18.4 to -1.0) and ties at 30 d (53.9 both). It beats stays put in all six window tests.
+Open: why the map refit hurts; the 37 km shortfall at 500-2000 m; first-week slowness under 500 m; the 91-day 2026 result.
