@@ -744,6 +744,13 @@ assert BATCH_ARG or KICK == 1.0, "kick: batch path only"
 def kickw(x):
     far_ = 1 / (1 + np.exp(-np.clip((np.hypot(x[:, 0], x[:, 1]) - 3000) / 50, -50, 50))) / (1 + np.exp(-np.clip((grid_at(np, GRID, "hs", x) - 3000) / 150, -50, 50)))
     return np.sqrt(1 + (KICK - 1) * far_)[:, None]
+ANI = [float(q) for q in A["aniso"].split(",")] if "aniso" in A else None   # aniso=a,b,c,d: variance of the random kicks across, along the slope at 350-500 m (a,b) and 500-2000 m (c,d)
+assert ANI is None or (BATCH_ARG and len(ANI) == 4), "aniso: batch path only, four numbers"
+def anik(nz, x):
+    h_ = grid_at(np, GRID, "hs", x); g_ = np.stack([grid_at(np, GRID, "gx", x), grid_at(np, GRID, "gy", x)], -1); e_ = g_ / np.maximum(np.hypot(*g_.T), 1e-9)[:, None]
+    b1, b2 = (h_ >= 350) & (h_ < 500), (h_ >= 500) & (h_ < 2000)
+    ac, al = [np.sqrt(np.where(b1, p, np.where(b2, q, 1.0))) for p, q in ((ANI[0], ANI[2]), (ANI[1], ANI[3]))]
+    return nz * al[:, None] + ((ac - al) * (nz * e_).sum(-1))[..., None] * e_
 def draw(rng, shape):
     if NOISE.startswith("t"):
         nu = float(NOISE[1:]); return rng.standard_t(nu, shape) * np.sqrt((nu - 2) / nu)
@@ -926,6 +933,7 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
             if st % SUB: continue
             nz = np.concatenate([draw(r, (SUB, n, 2)) for r in rngs], axis=1)   # one call per start per day: same stream as SUB separate draws
             if KICK != 1.0: nz = nz * kickw(xday)
+            if ANI: nz = anik(nz, np.where(np.isfinite(xday), xday, 0.0))
             sea = np.stack([SEA_TAB[(d0 + (st + s_) * hh).astype(int)] for s_ in range(SUB)]) if SISO else np.zeros((SUB, len(x)), int)
             xj, vj, mj = day_j(jnp.asarray(x), jnp.asarray(v), jnp.asarray(m if MTAU else mz), jnp.asarray(stuck), jnp.asarray(sea), smj, jnp.asarray(nz), FSC, jnp.asarray(L), jnp.asarray(ivd))
             x, v = np.array(xj), np.array(vj); m = np.array(mj) if MTAU else m
@@ -933,6 +941,7 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
         else:
             nz = np.concatenate([draw(r, (n, 2)) for r in rngs])
             if KICK != 1.0: nz = nz * kickw(xday)
+            if ANI: nz = anik(nz, np.where(np.isfinite(xday), xday, 0.0))
             v = v + force_b(x, v, d0 + st * hh, m, hd, sm, ivd) * hh + np.sqrt(hh) * nz @ L.T
             if GROUND: v[stuck] = 0.0
             x = x + v * hh
