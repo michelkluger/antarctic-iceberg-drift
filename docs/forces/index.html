@@ -33,6 +33,9 @@
 .fc svg { display: block; width: 100%; border-radius: 6px; } .fc text { font: 400 13px var(--f); fill: var(--ink-2); } .fc .b, .fc .t { font-weight: 600; fill: var(--ink); } .fc .n { font-weight: 700; fill: var(--panel); } .fc.big .t { font-size: 15px; } .fc:not(.big) text:not(.t) { display: none; } .fc:not(.big) .t { font-size: 23px; }
 @media (min-width: 861px) { .fc:not(.big) svg { max-height: 14.5vh; } } @media (max-width: 860px) { .fc.big { position: static; width: 100%; box-shadow: none; } .slot:has(.big) { grid-column: 1 / -1; } .fc text:not(.n), .fc.big .t { font-size: 17px; } } @media (prefers-reduced-motion: reduce) { .fc.big { animation: none; } }
 :root { --tree: #2a6fd6; --mix: #9a55cf; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tree: #5b9dff; --mix: #b884ec; } } :root[data-theme="dark"] { --tree: #5b9dff; --mix: #b884ec; }
+.weak { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px 16px; align-items: start; } .weak svg { display: block; width: 100%; border-radius: 6px; } .weak h3 { margin: 0 0 4px; font: 600 13px var(--f); color: var(--ink); } .weak text { font: 500 11px var(--f); fill: var(--ink-2); } .weak .b { font-weight: 700; fill: var(--ink); }
+#wGrid { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 12px; margin-bottom: 8px; } #wGrid th { font-weight: 400; text-align: left; color: var(--ink-2); padding: 0 2px; } #wGrid thead th { text-align: center; } #wGrid td { font-family: var(--mono); text-align: center; padding: 3px 0; border-radius: 3px; } #wKey { display: flex; flex-wrap: wrap; gap: 2px 12px; } #wKey i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+@media (min-width: 861px) { #wMap svg { max-height: 37vh; } #wMon svg { max-height: 12.5vh; } #wGrid td { padding: 2px 0; } }
 summary { cursor: pointer; } details .why { margin-top: 6px; }
 #wf { width: 100%; height: auto; display: block; }
 :root { --step: #2f7a3b; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --step: #8fcf72; } } :root[data-theme="dark"] { --step: #8fcf72; }
@@ -132,6 +135,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     <div class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" id="tDrop" aria-controls="pDrop" aria-selected="true">Drop an iceberg</button>
       <button role="tab" id="tFar" aria-controls="pFar" aria-selected="false" tabindex="-1">How good are forecasts?</button>
+      <button role="tab" id="tWeak" aria-controls="pWeak" aria-selected="false" tabindex="-1">Where we're weakest</button>
       <button role="tab" id="tWhy" aria-controls="pWhy" aria-selected="false" tabindex="-1">Why they move</button>
     </div>
     <div class="card" role="tabpanel" id="pDrop" aria-labelledby="tDrop">
@@ -172,6 +176,13 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       </details>
       </div>
       </div>
+    </div>
+    <div class="card" role="tabpanel" id="pWeak" aria-labelledby="tWeak" hidden>
+      <div class="row" style="flex-wrap:wrap"><div class="seg" id="wM" role="group" aria-label="Measure"><button data-m="0">Km missed</button><button data-m="1">Gain over "stays put"</button></div><div class="seg" id="wD" role="group" aria-label="Forecast length"><button data-d="30">30 days</button><button data-d="90">90 days</button></div></div>
+      <div id="wTxt" style="color:var(--ink-2)"></div>
+      <div class="weak"><div><h3>By place</h3><div id="wMap"></div></div><div><h3>By region and season</h3><table id="wGrid"></table><h3 id="wMonH"></h3><div id="wMon"></div></div></div>
+      <div class="sub" id="wKey"></div>
+      <div class="sub">Moving bergs, 1992–99 and 2010–26. Squares: 400 km. Shows where the equation fails, not why.</div>
     </div>
     <div class="card" role="tabpanel" id="pWhy" aria-labelledby="tWhy" hidden>
       <ul class="why">
@@ -240,13 +251,36 @@ $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
       tx(12, 30, 'Average: ' + Math.abs(Math.round(S.mean)) + ' km ' + (S.mean > 0 ? 'short' : 'too far'), '', 't') + tx(548, 60, 'Line: bell curve,', 'end') + tx(548, 78, 'same average and spread', 'end') +
       [-1, -.5, 0, .5, 1].map(q => tx(X(q * S.L), 270, q ? Math.abs(q * S.L) + ' km' : '0', 'middle')).join('') + tx(20, 287, '← forecast too far') + tx(540, 287, 'forecast too short →', 'end'),
       'Misses along the path: forecasts fall ' + Math.round(S.mean) + ' km short on average; ' + S.huge + '% are over three spreads away, against 0.3% for a bell curve'); };
+  const SEA = ['Summer', 'Autumn', 'Winter', 'Spring'], REG = ['Weddell', 'East Antarctica', 'Ross', 'Amundsen–Bellingshausen', 'North of 60°S'], CUT = {30: [25, 50, 75, 125], 90: [50, 100, 150, 250], g: [60, 50, 40, 25]};    // class limits: km missed, and % better than "stays put" (scripts/stopgo/weak_map.py)
+  const weak = (W, m, d) => { const D = W[d], u = m ? '%' : ' km', c = m ? CUT.g : CUT[d], cls = v => c.filter(q => m ? v < q : v >= q).length, col = k => 'color-mix(in oklab, var(--t1) ' + k * 25 + '%, var(--t0))', A = D.all[2 + m];    // stronger colour always means weaker
+    const say = r => r[2] + ' km typical miss, ' + (r[3] < 0 ? -r[3] + '% worse' : r[3] + '% better') + ' than "stays put" (' + r[0] + ' forecasts, ' + r[1] + ' berg families)';
+    const k4 = 400 / (2 * half), f = p => [(p[0] - cx + half) * k4, (cy + half - p[1]) * k4], w = 400 * k4, at = (lon, r) => f([r * Math.sin(lon * Math.PI / 180), r * Math.cos(lon * Math.PI / 180)]), o = f([0, 0]);
+    const lab = (lon, r, s) => tx(at(lon, r)[0].toFixed(1), at(lon, r)[1].toFixed(1), s, 'middle', 'b');
+    $('wMap').innerHTML = '<svg viewBox="0 0 400 400" role="img" aria-label="Map of the typical forecast result by place; the table beside it gives the same by region"><rect width="400" height="400" fill="var(--ocean)"/>' +
+      D.cells.map(q => { const p = f([q[0] - 200, q[1] + 200]), box = '<rect x="' + (p[0] + .7).toFixed(1) + '" y="' + (p[1] + .7).toFixed(1) + '" width="' + (w - 1.4).toFixed(1) + '" height="' + (w - 1.4).toFixed(1) + '" rx="2" '; return q.length > 4 ? box + 'fill="' + col(cls(q[4 + m])) + '"><title>' + say([q[2], q[3], q[4], q[5]]) + '</title></rect>' : box + 'fill="none" stroke="var(--ink-3)" stroke-opacity=".45"><title>Too few berg families (' + q[3] + ')</title></rect>'; }).join('') +
+      DATA.coast.map(q => { const p = []; for (let k = 0; k < q.r.length; k += 2) p.push(f([q.r[k], q.r[k + 1]])); return '<path d="' + line(p) + 'Z" fill="var(--' + (q.k === 'land' ? 'land' : 'shelf') + ')" stroke="var(--coast)" stroke-width=".6" pointer-events="none"/>'; }).join('') +
+      '<circle cx="' + o[0] + '" cy="' + o[1] + '" r="' + 3340 * k4 + '" fill="none" stroke="var(--ink-2)" stroke-dasharray="3 4" pointer-events="none"/>' + [-60, 0, 160, -130].map(l => '<path d="' + line([o, at(l, 3340)]) + '" stroke="var(--ink-2)" stroke-opacity=".6" stroke-dasharray="3 4" pointer-events="none"/>').join('') +
+      lab(-28, 1000, 'Weddell') + lab(80, 1250, 'East Antarctica') + lab(-162, 1150, 'Ross') + lab(-95, 1050, 'Amundsen–Bell.') + lab(140, 3640, '60°S') + '</svg>';
+    const td = r => { const k = cls(r[2 + m]); return '<td style="background:' + col(k) + ';color:var(--' + (k > 2 ? 'panel' : 'ink') + ')" title="' + say(r).replace(/"/g, '&quot;') + '">' + r[2 + m] + '</td>'; };
+    $('wGrid').innerHTML = '<thead><tr><th scope="col">' + (m ? '% better' : 'km') + '</th>' + [...SEA, 'Year'].map(n => '<th scope="col">' + n + '</th>').join('') + '</tr></thead><tbody>' + [...D.grid.map((r, i) => [REG[i], ...r, D.sec[i]]), ['All', ...D.sea, D.all]].map(r => '<tr><th scope="row">' + r[0] + '</th>' + r.slice(1).map(td).join('') + '</tr>').join('') + '</tbody>';
+    const R = D.mon.map(r => r.slice(3 * m, 3 * m + 3)), top = Math.max(...R.map(r => r[2])) * 1.08, X = i => 34 + i * 32, Y = v => 128 - v / top * 116, v = R.map(r => r[0]), bad = v.indexOf(m ? Math.min(...v) : Math.max(...v));
+    $('wMonH').textContent = m ? 'By start month (lower is weaker)' : 'By start month (higher is weaker)';
+    $('wMon').innerHTML = '<svg viewBox="0 0 400 150" role="img" aria-label="By start month; weakest in ' + LONGM[bad] + ', ' + Math.round(v[bad]) + u + '">' + [0, m ? 25 : d / 30 * 25 + (d > 30 ? 25 : 0), m ? 50 : d / 30 * 50 + (d > 30 ? 50 : 0)].filter(q => q < top).map(q => '<path d="M28 ' + Y(q) + 'H392" stroke="var(--rule)"/>' + tx(24, Y(q) + 4, q, 'end')).join('') +
+      '<path d="' + line([...R.map((r, i) => [X(i), Y(r[2])]), ...R.map((r, i) => [X(i), Y(r[1])]).reverse()]) + 'Z" fill="var(--ink-2)" fill-opacity=".18"/><path d="' + line(v.map((q, i) => [X(i), Y(q)])) + '" fill="none" stroke="var(--ink)" stroke-width="2"/>' + v.map((q, i) => '<circle cx="' + X(i) + '" cy="' + Y(q) + '" r="5" fill="' + col(cls(q)) + '" stroke="var(--panel)" stroke-width="1.5"><title>' + LONGM[i] + ': ' + Math.round(q) + u + ' (likely ' + Math.round(R[i][1]) + '–' + Math.round(R[i][2]) + ')</title></circle>').join('') +
+      tx(X(bad), Y(v[bad]) + (m ? 20 : -10), Math.round(v[bad]) + u, 'middle', 'b') + LONGM.map((n, i) => tx(X(i), 145, n[0], 'middle')).join('') + '</svg>';
+    $('wTxt').innerHTML = m ? '<b style="color:var(--ink)">We add least in the Amundsen–Bellingshausen seas:</b> ' + D.sec[3][3] + '% better than "it stays put", against ' + A + '% overall, and below the rest in all four test periods. Weakest season: ' + 'summer (' + D.sea[0][3] + '%)' + (d == 30 ? '.' : ', then spring (' + D.sea[3][3] + '%).')
+      : '<b style="color:var(--ink)">We miss by the most north of 60°S:</b> typically ' + D.sec[4][2] + ' km after ' + d + ' days, against ' + A + ' km overall. Bergs also travel about twice as far there. By season, autumn and winter starts are weakest.';
+    $('wKey').innerHTML = [0, 1, 2, 3, 4].map(k => '<span><i style="background:' + col(k) + '"></i>' + (k === 0 ? (m ? 'over ' + c[0] : 'under ' + c[0]) : k === 4 ? (m ? 'under ' : 'over ') + c[3] : m ? c[k] + '–' + c[k - 1] : c[k - 1] + '–' + c[k]) + u + '</span>').join('') + '<span><i style="border:1px solid var(--ink-3)"></i>under 5 berg families</span>';
+    [['wM', 'm', m], ['wD', 'd', d]].forEach(([i, k, now]) => [...$(i).children].forEach(b => b.setAttribute('aria-pressed', b.dataset[k] == now))); };
+  const LONGM = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   fetch('misses.json').then(r => r.json()).then(M => {    // loaded on the side: the map must not wait for it
     const pick = i => { $('exMap').innerHTML = berg(M.ex[i]); [...$('exSeg').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); };
     $('exSeg').innerHTML = M.ex.map(e => '<button>' + e.lab + '</button>').join(''); $('exSeg').onclick = e => { const i = [...$('exSeg').children].indexOf(e.target); if (i >= 0) pick(i); };
     pick(1); $('close').innerHTML = closeChart(M.close); $('prog').innerHTML = progChart(M.prog);
     const shp = d => { const S = M.shape[d]; $('shape').innerHTML = shapeChart(S); $('shpTxt').textContent = 'Half of the forecasts miss by less than ' + Math.round(S.med) + ' km, but the average miss is ' + Math.round(S.avg) + ' km, because a few misses are huge: ' + S.huge + '% lie more than three spreads out, against 0.3% for a bell curve.'; $('fcG').querySelector('p').textContent = d + '-day misses. Line: a bell curve.'; [...$('shpSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.d === d)); };
     $('shpSeg').onclick = e => { if (e.target.dataset.d) shp(e.target.dataset.d); }; shp('90');
-  }).catch(() => { $('exMap').textContent = 'The charts could not load. The scores are in the fold-out below.'; });
+    let wm = 0, wd = 30; $('pWeak').onclick = e => { const b = e.target.closest('.seg button'); if (!b) return; if (b.dataset.m) wm = +b.dataset.m; else wd = +b.dataset.d; weak(M.weak, wm, wd); }; weak(M.weak, wm, wd);
+  }).catch(() => { $('exMap').textContent = $('wTxt').textContent = 'The charts could not load. The scores are in the fold-out below.'; });
   const cards = [...document.querySelectorAll('.fc')], open = c => cards.forEach(q => { const s = q.parentNode;
     if (q !== c) { q.classList.remove('big'); q.style.translate = s.style.height = ''; return; }
     if (q.classList.contains('big')) return;
@@ -256,7 +290,7 @@ $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.fc')) open(null); });
   document.addEventListener('focusin', e => { if (!e.target.closest('.fc')) open(null); }); document.addEventListener('keydown', e => { if (e.key === 'Escape') open(null); }); }
 const tabs = [...document.querySelectorAll('[role="tab"]')], showTab = t => tabs.forEach(b => { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; });
-tabs.forEach((b, i) => { b.onclick = () => showTab(b); b.onkeydown = e => { const k = {ArrowRight: 1, ArrowLeft: 2}[e.key]; if (k) { const t = tabs[(i + k) % 3]; showTab(t); t.focus(); } }; });
+tabs.forEach((b, i) => { b.onclick = () => showTab(b); b.onkeydown = e => { const k = {ArrowRight: 1, ArrowLeft: tabs.length - 1}[e.key]; if (k) { const t = tabs[(i + k) % tabs.length]; showTab(t); t.focus(); } }; });
 $('gShare').textContent = fmt(100 * S0.grounded_share) + '%';
 
 // grid helpers: cell (ix, iy) centre = x0 + i*step, index iy*N + ix
