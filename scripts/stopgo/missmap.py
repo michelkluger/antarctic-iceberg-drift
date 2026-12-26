@@ -1,5 +1,5 @@
 """Can the shared part of the 30-day miss be fixed? Kriging of past misses (place + fading place + own berg), then shift moving bergs' clouds. Rule in PREREG.md.
-usage: missmap.py [tp=hykg] [base=mtc10] A B C   (base=mtc10: shift the older model whose training misses are used, with the parameters already fitted)"""
+usage: missmap.py [tp=hykg|tp=v14] [base=mtc10] [frozen] A B C   (base=mtc10: shift the older model whose training misses are used, with the parameters already fitted)"""
 import sys, json, numpy as np, pandas as pd
 from scipy.optimize import minimize
 R="C:/Users/miche/iceberg-drift/out/forces/"; EPOCH=pd.Timestamp("1976-01-01"); H=30; KNN=150
@@ -29,7 +29,7 @@ def gm(c,it=40):
 def cip(a,b,f,fn,n=2000):
     r=np.random.default_rng(0); u,iv=np.unique(f,return_inverse=True); ix=[np.flatnonzero(iv==i) for i in range(len(u))]; v=[fn(a[j],b[j]) for j in (np.concatenate([ix[i] for i in r.integers(0,len(u),len(u))]) for _ in range(n))]; return "%+.1f [%+.1f, %+.1f]"%(fn(a,b),*np.percentile(v,[2.5,97.5]))
 def main(w):
-    tp=np.load(f"{R}stopgo/trainpred_{w}_{w}_m_hykg_tp.npz" if HY else f"{R}trainpred_{w}_{w}_mtc10_tp.npz",allow_pickle=True); a=tp["a"].astype(int); assert (fx.seg.values[a].astype(str)==tp["seg"].astype(str)).all()
+    tp=np.load(f"{R}stopgo/trainpred_{w}_{w}_m_{MOD}_tp.npz" if HY else f"{R}trainpred_{w}_{w}_mtc10_tp.npz",allow_pickle=True); a=tp["a"].astype(int); assert (fx.seg.values[a].astype(str)==tp["seg"].astype(str)).all()
     x0=fx[["x","y"]].values[a]; t=fx.day.values[a].astype(float); sg=tp["seg"].astype(str); mv=past_move(sg,t,x0)>=15; yr=(EPOCH+pd.to_timedelta(t,"D")).year.values
     keep=mv&(np.random.default_rng(0).random(len(a))<(1 if HY else 1/3)); x0,t,sg,yr,mu,xe=(v[keep] for v in (x0,t,sg,yr,tp["mu"],tp["xe"])); u=xe-mu; go=np.hypot(*(mu-x0).T)
     A_=np.c_[np.ones(len(u)),go**2]; c=np.maximum(np.linalg.lstsq(A_/(500+go**2)[:,None],(u**2).sum(1)/(500+go**2),rcond=None)[0],[50,.01]); size=lambda g:np.sqrt(c[0]+c[1]*g**2)
@@ -38,9 +38,9 @@ def main(w):
     obj=lambda p: np.hypot(*(u[qi]-predict(p,T_,Q,el,sc)).T).mean()+.02*((p-p0)**2).sum()
     out={}; p0=np.log([150,150,90,90,.1,.2,.2])
     print(f"## {w}: {len(t)} past misses to {yr.max()}, tuned on {len(qi)} starts {yr.max()-4}-{yr.max()}: mean miss {base:.1f} km",flush=True)
-    r=None if BASE else minimize(obj,p0,method="Nelder-Mead",options=dict(maxfev=140,initial_simplex=np.vstack([p0]+[p0+.7*np.eye(7)[i] for i in range(7)]))); p=np.load(f"{R}stopgo/missmap1_{w}.npz")["p"] if BASE else r.x
+    r=None if BASE or FRZ else minimize(obj,p0,method="Nelder-Mead",options=dict(maxfev=140,initial_simplex=np.vstack([p0]+[p0+.7*np.eye(7)[i] for i in range(7)]))); p=np.load(f"{R}stopgo/missmap1_{w}.npz")["p"] if BASE else np.load(f"{R}stopgo/missmap2_{w}.npz")["p"] if FRZ else r.x
     print("  fitted: place reach %.0f km, fading reach %.0f km for %.0f d, own berg %.0f d; weights %.2f %.2f %.2f"%tuple(np.exp(p)),f"| tuning years: miss {base:.1f} -> {np.hypot(*(u[qi]-predict(p,T_,Q,el,sc)).T).mean():.1f} km",flush=True)
-    z=dict(np.load(f"{R}detail_x_{w}_{w}_mtc10_v4_past.npz" if BASE else f"{R}stopgo/detail_x_{w}_{w}_m_hykg.npz",allow_pickle=True)); k0=~z["gpast"].astype(bool); X=z["x0"][k0]; day=z["day0"][k0].astype(float); S=z["seg"][k0].astype(str); C=z["cl"][k0].astype(float); y=z["xe"][k0]; f=FAM.reindex(z["seg"][k0]).fillna("?").to_numpy(object).astype(str)
+    z=dict(np.load(f"{R}detail_x_{w}_{w}_mtc10_v4_past.npz" if BASE else f"{R}stopgo/detail_x_{w}_{w}_m_{MOD if HY else 'hykg'}.npz",allow_pickle=True)); k0=~z["gpast"].astype(bool); X=z["x0"][k0]; day=z["day0"][k0].astype(float); S=z["seg"][k0].astype(str); C=z["cl"][k0].astype(float); y=z["xe"][k0]; f=FAM.reindex(z["seg"][k0]).fillna("?").to_numpy(object).astype(str)
     M=C.mean(1); g=np.hypot(*(M-X).T); ss=size(g); nid=np.array([ids.setdefault(s,len(ids)) for s in S]); P=dict(x=np.r_[T_["x"],X],t=np.r_[T_["t"],day],s=np.r_[T_["s"],nid],z=np.r_[T_["z"],(y-M)/ss[:,None]]); QQ=dict(x=X,t=day,s=nid)
     E=np.c_[(T_["t"][None]+H<=day[:,None]) if w!="C" else (T_["t"][None]>=day[:,None]+365), day[None]+H<=day[:,None]]
     e0=es(C,y); m0=np.hypot(*(y-gm(C)).T); print(f"  test n={len(y)} energy {e0.mean():.2f} median miss {np.median(m0):.1f}")
@@ -48,8 +48,11 @@ def main(w):
         q=p.copy(); q[4:]=np.where(np.array(mask,bool),-30,q[4:]); sh=predict(q,P,QQ,E,ss); assert np.isfinite(sh).all(); C1=C+sh[:,None]; e1=es(C1,y); m1=np.hypot(*(y-gm(C1)).T)
         print(f"  {nm:14s} energy % {cip(e0,e1,f,lambda a,b:100*(b.mean()/a.mean()-1))} | median miss {np.median(m1):.1f} km, change {cip(m0,m1,f,lambda a,b:np.median(b)-np.median(a))} | rms miss change % {cip(m0,m1,f,lambda a,b:100*((b**2).mean()**.5/(a**2).mean()**.5-1))} | typical shift {np.median(np.hypot(*sh.T)):.1f} km",flush=True)
         out[nm]=sh
-    if not BASE: np.savez(f"{R}stopgo/missmap{2 if HY else 1}_{w}.npz",p=p,c=c,k0=k0,**{k.replace(" ","_"):v for k,v in out.items()})
+    if MOD=="v14":                          # wrong-place control: the same past misses turned 180 degrees about the pole
+        q=p.copy(); q[5:]=-30; sh=predict(q,P|dict(x=-P["x"],z=-P["z"]),QQ,E,ss); assert np.isfinite(sh).all(); e1=es(C+sh[:,None],y); out["turned"]=sh
+        print(f"  {'turned 180 deg':14s} energy % {cip(e0,e1,f,lambda a,b:100*(b.mean()/a.mean()-1))}",flush=True)
+    if not BASE: np.savez(f"{R}stopgo/missmap{'_v14' if MOD=='v14' else 2 if HY else 1}_{w}.npz",p=p,c=c,k0=k0,**{k.replace(" ","_"):v for k,v in out.items()})
 if __name__=="__main__":
-    BASE="base=mtc10" in sys.argv; HY="tp=hykg" in sys.argv
+    BASE="base=mtc10" in sys.argv; HY=any(a.startswith("tp=") for a in sys.argv); FRZ="frozen" in sys.argv; MOD=next((a[3:] for a in sys.argv if a.startswith("tp=")),"hykg")
     for w in sys.argv[1:]:
-        if "=" not in w: main(w)
+        if "=" not in w and w!="frozen": main(w)

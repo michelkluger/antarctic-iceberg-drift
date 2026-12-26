@@ -3,11 +3,8 @@ import sys, json, numpy as np, pandas as pd
 from coastal import R,FAM,past
 from miss_shape import gm
 from missmap import es
+from weak_sectors import SEC,sector
 V,OUT=sys.argv[1:3]; rng=np.random.default_rng(0)
-SEC=["Weddell","East Antarctica","Ross","Amundsen-Bellingshausen","North of 60S"]
-def sector(x):                                                                  # 0..4; longitude from polar stereographic km
-    lon=np.degrees(np.arctan2(x[:,0],x[:,1])); s=np.select([(lon>=-60)&(lon<0),(lon>=0)&(lon<160),(lon>=160)|(lon<-130)],[0,1,2],3); return np.where(np.hypot(*x.T)>3340,4,s)
-assert list(sector(np.array([[-500,1500.],[1500,500],[-100,-1500],[-1500,-300],[0,3500]])))==[0,1,2,3,4]
 def med(v,f,fn=np.median,n=1000):                                              # value and family-block 95% interval
     u=np.unique(f); ix=[np.flatnonzero(f==k) for k in u]; b=[fn(v[np.concatenate([ix[i] for i in rng.integers(0,len(u),len(u))])]) for _ in range(n)]; return fn(v),*np.percentile(b,[2.5,97.5])
 W={}; C=400

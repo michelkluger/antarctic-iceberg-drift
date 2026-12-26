@@ -82,7 +82,7 @@ def spread_basis(C, sigma):
     return make_basis(f, dim=2, rank=2, n_features=K)
 
 
-def collection(df, piece=120, extra_cols=None):
+def collection(df, piece=120, extra_cols=None, pad=None):
     """Pack tracks into a compact (T, N) array.
 
     The field is assumed stationary, so absolute dates do not matter.  Each
@@ -92,6 +92,7 @@ def collection(df, piece=120, extra_cols=None):
     stay masked frames.  SFI's cost grows with T x N, so this keeps it about
     the size of the data instead of 50 years x 400 bergs.
     extra_cols {name: [columns]} adds per-fix values as SFI time-series extras of shape (T, N, k).
+    pad (T, N): fill up with masked frames and lanes to this shape; SFI compiles once per shape, so equal shapes save minutes.
     """
     from SFI import TrajectoryCollection
     pieces = []
@@ -116,7 +117,8 @@ def collection(df, piece=120, extra_cols=None):
             ex[name].append(p[cols].values)
         cursor[k] = tt[-1] + 1 + int(os.environ.get("PACK_GAP", 1))   # PACK_GAP: masked frames between pieces; SFI lags reach 7 frames (one-lane-one-record rule, SFI main 2026-12-12)
     lane, t, xy = np.concatenate(lane), np.concatenate(t), np.concatenate(xy)
-    X = np.zeros((int(t.max()) + 1, lanes, 2)); mask = np.zeros(X.shape[:2], bool)
+    nT, nN = pad or (int(t.max()) + 1, lanes); assert nT > t.max() and nN >= lanes, "pad is smaller than the data"
+    X = np.zeros((nT, nN, 2)); mask = np.zeros(X.shape[:2], bool)
     X[t, lane] = xy; mask[t, lane] = True
     assert mask.sum() == len(xy), "two fixes landed on one frame"
     extras = {}
