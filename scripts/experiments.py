@@ -46,6 +46,14 @@ RIDGE = float(A.get("ridge", 0)); RABS = "ridgeabs" in A    # ridgeabs: one flat
 FINE, BAND = float(A.get("fine", 0)), float(A.get("band", 300))   # extra finer bumps inside the coastal band, where data are dense
 ISOEW = ("isoew" in A)                                     # extra depth-contour terms for East Antarctica (0-180E, x > 0): strength east = base + extra
 FD = int(A.get("fourierdepth", 0))                      # yearly Fourier modes (cos, sin) on the two depth-contour terms only
+EASTSE = A.get("eastseas")                           # eastseas=east|top: that half (x > 0; top = y > 0, a control split) gets its own seasonal strength of the two depth-contour terms, 4 seasons x 2 numbers
+assert EASTSE in (None, "east", "top") and (not EASTSE or ("sisobath" in A and "batch" in A)), "eastseas needs sisobath and batch"
+half = lambda xp, x: (x[..., 0 if EASTSE == "east" else 1] > 0) * 1.0
+DEEPS = A.get("deepseas")                           # deepseas=deep|shal: extra strength of the fixed drift map per season (4 numbers), over 2000 m south of 60S (shal: under 2000 m, a control)
+DEEPN = 1 if DEEPS == "shalone" else 4             # shalone: one all-year number instead of four, control for the season
+if DEEPN == 1: DEEPS = "shal"
+assert DEEPS in (None, "deep", "shal") and (not DEEPS or (BASIS == "fixed" and "batch" in A)), "deepseas needs basis=fixed and batch"
+deepf = lambda xp, x: ((grid_at(xp, JGRID if xp is jnp else GRID, "hs", x) >= 2000) == (DEEPS == "deep")) * (xp.sqrt((x ** 2).sum(-1)) < 3333) * 1.0
 SISO, WSH = ("sisobath" in A), ("windshallow" in A)     # seasonal factors on the two depth-contour terms; wind x shallow-water factor
 STRIDE = int(A["stride"]) if "stride" in A else None    # SFI stride: use every n-th day (tests the daily-sampling limit)
 NOISE, DSCALE = A.get("noise", "gauss"), float(A.get("dscale", 1.0))   # forecast noise: gauss or tN (Student t, N dof, same variance)
@@ -246,7 +254,17 @@ else:
     NB = 0
 if ISO:
     units += [("downslope", [NB]), ("along-isobath", [NB + 1])]
-NF = NB + 2 * ISO
+JET = "jet" in A                              # jet: along-slope current off East Antarctica, 8 longitude sectors x 5 depths (slope_jet.py); map stage only
+if JET:
+    units += [(f"jet{i}", [NB + 2 * ISO + i]) for i in range(40)]; _g = -5000.0 + 10.0 * np.arange(1001); _p = np.stack(np.meshgrid(_g, _g), -1).reshape(-1, 2)
+    _s = np.stack([grid_at(np, GRID, "gx", _p), grid_at(np, GRID, "gy", _p)], -1); _s /= np.maximum(np.hypot(*_s.T), 1e-9)[:, None]
+    _w = 1 / (1 + np.exp(-np.clip(_p[:, 0] / 50, -50, 50))) / (1 + np.exp(np.clip((coast_dist(_p) - 600) / 50, -50, 50)))
+    JTG = {"x": (-_s[:, 1] * _w).reshape(1001, 1001), "y": (_s[:, 0] * _w).reshape(1001, 1001)}; JJTG = {k: jnp.asarray(v) for k, v in JTG.items()}; np.savez(f"{SRC}/jetgrid.npz", **JTG)
+def jetf(xp, x):                             # (..., 2, 40)
+    G_ = JJTG if xp is jnp else JTG; q = xp.log(xp.clip(grid_at(xp, JGRID if xp is jnp else GRID, "hs", x), 1, None)); L_ = xp.arctan2(x[..., 0], x[..., 1])
+    w_ = xp.exp(-(L_[..., None] - np.linspace(0, np.pi, 8)) ** 2 / (2 * .35 ** 2)); z_ = xp.exp(-(q[..., None] - np.log([300, 500, 900, 1600, 2800])) ** 2 / (2 * .35 ** 2))
+    B_ = (w_[..., :, None] * z_[..., None, :]).reshape(x.shape[:-1] + (40,)); return xp.stack([B_ * grid_at(xp, G_, k, x)[..., None] for k in "xy"], -2)
+NF = NB + 2 * ISO + 40 * JET
 FIELD_UNITS = list(units)
 CE, NE = np.zeros((0, 2)), 0
 if SE_H:
@@ -295,6 +313,7 @@ def fields(xp, x):
         out.append(xp.stack([xp.concatenate([phi * ex, -phi * ey], -1), xp.concatenate([phi * ey, phi * ex], -1)], -2))
     if ISO:
         out.append(iso_fields(xp, x))
+    if JET: out.append(jetf(xp, x))
     return xp.concatenate(out, -1)
 
 def iso_fields(xp, x):                       # slope of the 50 km-smoothed depth (units of 50 m per km): down-slope, along-isobath
@@ -332,6 +351,10 @@ def feats(xp, x, v, ex):
         I = iso_fields(xp, x); blocks += [I * ex["fourier"][..., j, None, None] for j in range(2 * FD)]
     if ISOEW:
         blocks.append(iso_fields(xp, x) * ((x[..., 0] > 0) * 1.0)[..., None, None])
+    if EASTSE:
+        I = iso_fields(xp, x) * half(xp, x)[..., None, None]; blocks += [I * (ex["dataset_index"] % 4 == s) for s in range(4)]
+    if DEEPS:
+        F1 = F[..., :1] * deepf(xp, x)[..., None, None]; blocks += [F1 * (ex["dataset_index"] % 4 == s) for s in range(4)] if DEEPN == 4 else [F1]
     if SPRO:
         R = ring(xp, x); blocks += [R * (ex["dataset_index"] % 4 == s) for s in (1, 2, 3)]
     if SE_H:
@@ -372,6 +395,14 @@ for j in range(2 * FD):
 EW_OFF = o
 if ISOEW:
     units.append(("East Antarctica depth-contour extra", list(range(o, o + 2)))); o += 2
+ESE_OFF = o
+if EASTSE:
+    for s in range(4):
+        units.append((f"{EASTSE} {'DJF MAM JJA SON'.split()[s]} depth-contour extra", list(range(o, o + 2)))); o += 2
+DS_OFF = o
+if DEEPS:
+    for s in range(DEEPN):
+        units.append((f"{DEEPS} {'DJF MAM JJA SON'.split()[s]} drift map extra", [o])); o += 1
 NPR = 2 * len(RKP)
 if SPRO:
     for s in (1, 2, 3):
@@ -418,14 +449,17 @@ if keys or S4 or SPRO or SISO or SE_H or MOBCLS:
 else:
     basis = make_basis(lambda x, *, v: feats(jnp, x, v, {}), dim=2, rank=1, n_features=NT, needs_v=True)
 REUSE = A.get("reuse")                       # reuse=NAME: take coefficients from exp_{WIN}_{NAME}.npz (same layout flags), no refit: rescore only
+def samesize(parts):                          # one shape for all groups: SFI builds its program once per shape (fit 198 -> 52 s, same coefficients to 2e-12)
+    cs = [collection(p, extra_cols=EX or None) for p in parts]; pad = tuple(int(q) for q in np.max([ds.X.shape[:2] for c_ in cs for ds in c_.datasets], 0))
+    return [collection(p, extra_cols=EX or None, pad=pad) for p in parts]
 if not REUSE:
     stage("SFI fit"); t0 = time.time()
     if MOBCLS:                                    # dataset index = 4 * class + season
         sidx = SEASON_OF(tr.day.values) if (S4 or SPRO or SISO or SE_H) else np.zeros(len(tr), int)
-        cs = [collection(tr[(sidx == s) & (tr.mcls.values == k)], extra_cols=EX or None) for k in range(3) for s in range(4)]
+        cs = samesize([tr[(sidx == s) & (tr.mcls.values == k)] for k in range(3) for s in range(4)])
         coll = cs[0].concat(cs[1:])
     elif S4 or SPRO or SISO or SE_H:
-        sidx = SEASON_OF(tr.day.values); cs = [collection(tr[sidx == s], extra_cols=EX or None) for s in range(4)]
+        sidx = SEASON_OF(tr.day.values); cs = samesize([tr[sidx == s] for s in range(4)])
         coll = cs[0].concat(cs[1:])
     else:
         coll = collection(tr, extra_cols=EX or None)
@@ -444,6 +478,7 @@ if not REUSE:
         assert no_ < NT and Gn_.shape == (NT, NT); D_ONLY = zo_["D"].astype(float); print(f"refit of all: new terms {c[no_:].round(4).tolist()}; largest change of an old term {np.abs(c[:no_] - co_).max():.3f}", flush=True)
         np.savez(f"{SRC}/exp_{WIN}_{NAME}_all.npz", c=c, se=se, D=np.asarray(inf.diffusion_average, float).reshape(2, 2))   # the joint refit, for reuse=
         c = np.r_[co_, np.linalg.solve(Gn_[no_:, no_:], Mn_[no_:] - Gn_[no_:, :no_] @ co_)]; print(f"only the new terms: {c[no_:].round(4).tolist()}", flush=True)
+    if "dumpg" in A: np.savez(f"{SRC}/GMV_{WIN}.npz", G=np.asarray(inf.force_G_full, float), M=np.asarray(inf.force_moments, float).reshape(-1), c=c, units=np.array([u[0] for u in units]), idx=np.array([",".join(map(str, u[1])) for u in units]), OFF=OFF)   # dumpg: the solved system, for knobs.py
     if RIDGE: stage("ridge solve")
     if RIDGE:                                    # bumps with little data get huge opposite coefficients that cancel only where data exists
         Gm_, Mm_ = np.asarray(inf.force_G_full, float), np.asarray(inf.force_moments, float).reshape(-1)
@@ -452,6 +487,7 @@ if not REUSE:
         pen = np.zeros(NT); pen[:OFF] = RIDGE * (np.median(np.diag(Gm_)[:OFF]) if RABS else np.diag(Gm_)[:OFF])
         for a_, b_ in ((FR_OFF, 4 * NR), (SL_OFF, 2 * NS * len(DB)), (MH_OFF, 4 * NM)) + (((CL_OFF, NF), (CL_OFF + NF + 4, NF)) if MOBCLS and not MCF else ()):     # same relative penalty on the new terms, scaled to their own size
             if b_: pen[a_:a_ + b_] = RIDGE * np.median(np.diag(Gm_)[a_:a_ + b_])
+        if JET: pen[NF - 40:NF] = RIDGE * np.median(np.diag(Gm_)[NF - 40:NF])
         if SE_H: pen[SE_OFF:SE_OFF + NSE * NE] = RIDGE * (np.median(np.diag(Gm_)[:OFF]) if RABS else np.diag(Gm_)[SE_OFF:SE_OFF + NSE * NE])
         c_ols = c; c = np.linalg.solve(Gm_ + np.diag(pen), Mm_)
         print(f"ridge {RIDGE}: check OLS reproduces SFI {np.abs(np.linalg.solve(Gm_, Mm_) - c_ols).max() / np.abs(c_ols).max():.1e}; "
@@ -590,9 +626,14 @@ if GROUND:                                   # daily chances to ground / break f
     if STOPS:
         assert "relseason" in A and "relreal" in A, "stops needs relseason and relreal"
         from stopgo.why_stops import spells
-        on_, beg_ = spells(allfx); same_ = on_[1:] & on_[:-1] & (beg_[1:] == beg_[:-1])
+        on_, beg_ = spells(allfx)
+        MINSTOP = int(A.get("minstop", 1))    # minstop=10: shorter recorded stops are loops of drifting bergs (stopgo/false_stops.py) and count as free; simulated stops last at least as long
+        if MINSTOP > 1:
+            k_ = np.flatnonzero(on_); len_ = pd.Series(allfx.day.values[k_]).groupby([allfx.seg.to_numpy(object)[k_], beg_[k_]]).transform("max").values - beg_[k_] + 1
+            sh_ = k_[len_ < MINSTOP]; on_[sh_] = False; beg_[sh_] = np.nan; print(f"minstop: {len(sh_)} of {len(k_)} stopped days are in stops under {MINSTOP} days, now free", flush=True)
+        same_ = on_[1:] & on_[:-1] & (beg_[1:] == beg_[:-1])
         g0_, g1_ = same_[nx_], on_[1:][nx_]
-        a0_ = (allfx.day.values - beg_)[:-1][nx_]; yng_ = on_[:-1][nx_] & (a0_ < 60)
+        a0_ = (allfx.day.values - beg_)[:-1][nx_]; yng_ = on_[:-1][nx_] & (a0_ < 60) & (a0_ >= MINSTOP - 1)
     PASTMOVE = "pastmove" in A                # pastmove: entries and exits of stops also by the net distance covered in the past 30 days, a state each path carries
     assert not PASTMOVE or STOPS, "pastmove needs stops"
     E_PM = [15, 30, 60, 120]
@@ -814,6 +855,12 @@ HZS, FSC = float(A.get("hzs", 1.0)), float(A.get("fsc", 1.0))
 HZX = sorted(int(h) for h in A["hz"].split(",")) if "hz" in A else []   # hz=7,30,90: also score these shorter horizons from the same paths (starts with a fix that day)
 assert all(0 < h < DAYS for h in HZX), "hz: horizons must be shorter than days"
 GRIDS = [(float(h), float(f), float(d)) for h in A.get("hzsl", str(HZS)).split(",") for f in A.get("fscl", str(FSC)).split(",") for d in A.get("dscl", str(DSCALE)).split(",")]
+SLOWD, SEAS, QUIET, XM = 30, 1.0, 0, 1.0       # stop knobs of the random search (stopgo/stop_search.py): days of slow speed after a release; winter x, summer / this stop chance; days without a new stop; exit chance of new stops x
+SEARCH = None
+if "search" in A:                              # search=FILE.json: one forecast set per setting (a dict of the globals above, PGM, RSLOW, MINSTOP and PA = power on the past-move ratios)
+    import json
+    assert PASTMOVE and "relseason" in A, "search needs stops pastmove relseason"
+    SEARCH = json.load(open(A["search"])); ENR0 = ENR.copy(); GRIDS = GRIDS * len(SEARCH)
 assert len(GRIDS) == 1 or "@" in NAME, "grid runs: put @ in NAME where the setting goes"
 assert len(GRIDS) == 1 or BATCH_ARG, "hzsl/fscl/dscl grids need batch"   # long-horizon tuning: hzs scales the daily break-free chance, fsc the drift map (incl. class corrections)
 BATCH = BATCH_ARG                            # batch: simulate a chunk of forecast starts as one array (same random streams per start, so results stay paired)
@@ -838,6 +885,8 @@ if JAXF:
     JC = dict(FG={k: jnp.asarray(v) for k, v in FG[0].items()}, Gm=jnp.asarray(Gm))
     if SHF: JC["shf"] = jnp.asarray(mats["shallow-water friction"])
     if SISO: JC["csiso"] = jnp.asarray(CSISO)
+    if DEEPS: JC["cds"] = jnp.asarray(np.broadcast_to(c[DS_OFF:DS_OFF + DEEPN], 4))
+    if EASTSE: JC["cese"] = jnp.asarray(c[ESE_OFF:ESE_OFF + 8].reshape(4, 2))
     if MTAU and not MOBCLS: JC["mem"] = jnp.asarray(c[MEM_OFF:MEM_OFF + 4].reshape(2, 2))
     if MOBCLS:
         JC["locg"] = jnp.asarray(LOCG); NFc_ = 0 if MCF else NF
@@ -850,6 +899,8 @@ if JAXF:
         f = fsc * jnp.stack([grid_at(jnp, JC["FG"], "x", x), grid_at(jnp, JC["FG"], "y", x)], -1) + v @ JC["Gm"].T
         if SHF: f = f + (v * shallow(jnp, x)[:, None]) @ JC["shf"].T
         if SISO: f = f + jnp.einsum("nij,nj->ni", iso_fields(jnp, x), JC["csiso"][sea])
+        if DEEPS: f = f + fields(jnp, x)[..., 0] * (JC["cds"][sea] * deepf(jnp, x))[:, None]
+        if EASTSE: f = f + jnp.einsum("nij,nj->ni", iso_fields(jnp, x), JC["cese"][sea]) * half(jnp, x)[:, None]
         if MTAU and not MOBCLS: f = f + m @ JC["mem"].T
         if MOBCLS:
             ij_ = jnp.floor(x / CELL).astype(int) + LOCO; inside = ((ij_ >= 0) & (ij_ < 2 * LOCO)).all(-1)
@@ -877,6 +928,8 @@ def force_b(x, v, tk, m=None, hd=None, sm=None, iv=None):   # force() for many s
     if SHF: f = f + (v * shallow(np, x)[:, None]) @ mats["shallow-water friction"].T
     if DRF: f = f + dcur(np, x) @ mats["drifter current"].T
     if SISO: f = f + np.einsum("nij,nj->ni", iso_fields(np, x), CSISO[SEA_TAB[tk.astype(int)]])
+    if DEEPS: f = f + fields(np, x)[..., 0] * (np.broadcast_to(c[DS_OFF:DS_OFF + DEEPN], 4)[SEA_TAB[tk.astype(int)]] * deepf(np, x))[:, None]
+    if EASTSE: f = f + np.einsum("nij,nj->ni", iso_fields(np, x), c[ESE_OFF:ESE_OFF + 8].reshape(4, 2)[SEA_TAB[tk.astype(int)]]) * half(np, x)[:, None]
     if ISOEW: f = f + (iso_fields(np, x) * (x[:, 0] > 0)[:, None, None]) @ c[EW_OFF:EW_OFF + 2]
     if FRH: f = f + np.einsum("nij,j->ni", locfric(np, x, v), c[FR_OFF:FR_OFF + 4 * NR])
     if SLH: f = f + np.einsum("nij,j->ni", slopef(np, x), c[SL_OFF:SL_OFF + 2 * NS * len(DB)])
@@ -948,7 +1001,7 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
             if MTAU: m = m + (hh / MTAU) * (v - m)
             if HTAU: hd = hd + (hh / HTAU) * (v - hd)
         if RSLOW != 1.0 and st % SUB == SUB - 1:   # just-released bergs cover less ground per day (day step scaled after the substeps)
-            sl_ = (rel < 30)[:, None] & ~stuck[:, None]; x = np.where(sl_, xday + RSLOW * (x - xday), x)
+            sl_ = (rel < SLOWD)[:, None] & ~stuck[:, None]; x = np.where(sl_, xday + RSLOW * (x - xday), x)
         alive &= np.isfinite(x).reshape(B, n, 2).all((1, 2))
         if GROUND and st % SUB == SUB - 1:
             u = np.concatenate([rg.random(n) for rg in rgs]); xs = np.where(np.isfinite(x), x, 0.0)
@@ -963,10 +1016,12 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
             if PASTMOVE:
                 hist = hist[1:] + [xs.copy()]; pmc = np.digitize(np.hypot(*(hist[-1] - hist[0]).T), E_PM); pg = np.minimum(pg * ENR[q // 3, pmc], 1.0)
             if PGM: pg = pg * np.where(q // 3 == 0, *PGM)
+            if SEAS != 1.0: pg = np.minimum(pg * np.where(ibv == 1, 1 / SEAS, SEAS), 1.0)
+            if QUIET: pg = np.where(rel < QUIET, 0.0, pg)
             if LEAVE15: anc = np.where((np.hypot(*(xs - anc).T) >= 15)[:, None], np.nan, anc); pg = np.where(np.isfinite(anc[:, 0]), 0.0, pg)
             if "gcls" in A: pg = np.where(mov0, np.minimum(pg * CR[int(st // SUB >= 30), q // 3, kc0], 1.0), pg)
             pfree = PFD[q, ibv, np.digitize(age, E_AGE)] if HDUR else (PFI[q, ibv] if TWO else PF[q])
-            if STOPS: pfree = np.where(own & (age < 60), np.minimum(PY[q, ibv] * EXR[pent], 1.0) if PASTMOVE else PY[q, ibv], pfree); was_ = stuck
+            if STOPS: pfree = np.where(own & (age < 60), np.minimum(PY[q, ibv] * EXR[pent] * XM, 1.0) if PASTMOVE else PY[q, ibv], pfree); pfree = np.where(own & (age < MINSTOP), 0.0, pfree); was_ = stuck
             if HCURE: pfree = np.where(perm, 0.0, np.where(trans, 1 - np.exp(-LAM[q]), pfree))
             if HZS != 1.0: pfree = np.minimum(pfree * HZS, 1.0)
             stuck = np.where(stuck, u >= pfree, u < pg)
@@ -1009,7 +1064,8 @@ assert not HZX or not (int(A.get("batchcheck", 0)) or int(A.get("jaxcheck", 0)))
 HZE = {h: [(k, end[(seg[a], day[a] + h)]) for k, (a, _) in enumerate(S) if (seg[a], day[a] + h) in end] for h in HZX}   # starts with a fix h days on
 for gi_, (HZS, FSC, DSCALE) in enumerate(GRIDS):
   L = np.linalg.cholesky(2 * DSCALE * D + 1e-9 * np.eye(2))
-  GN = NAME if len(GRIDS) == 1 else NAME.replace("@", f"h{HZS:g}_f{FSC:g}_n{DSCALE:g}")   # grid runs: NAME holds @ where the setting goes
+  if SEARCH: globals().update({k_: v_ for k_, v_ in SEARCH[gi_].items() if k_ not in ("PA", "id")}); ENR = ENR0 ** SEARCH[gi_]["PA"]
+  GN = NAME if len(GRIDS) == 1 else NAME.replace("@", f"s{SEARCH[gi_]['id']}" if SEARCH else f"h{HZS:g}_f{FSC:g}_n{DSCALE:g}")   # grid runs: NAME holds @ where the setting goes
   if len(GRIDS) > 1: print(f"== grid {gi_ + 1}/{len(GRIDS)}: hzs {HZS:g} fsc {FSC:g} dscale {DSCALE:g}", flush=True)
   for WM in (WMODES if WIND else ["known"]):
     XB, SN = [], {h: [] for h in HZX}
