@@ -25,7 +25,6 @@
   --ocean: #0f1a24; --land: #303e4c; --shelf: #273543; --coast: #5f7184; --halo: rgba(15,26,36,.82);
   --seq-lo: #4f8a3c; --seq-hi: #cfe39a; --cloud: #e66767; --t0: #6b2520; --t1: #ff9c8f; color-scheme: dark; }
 * { box-sizing: border-box; }
-.chg td { white-space: nowrap; } .chg tbody [scope=rowgroup] { padding-top: 6px; }
 .acc { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; } .acc th { text-align: left; font-weight: 400; padding: 2px 0; } .acc td, .acc thead th + th { text-align: right; padding-left: 6px; } .acc td { font-family: var(--mono); color: var(--ink); }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(215px, 34%)), 1fr)); gap: 10px; } .slot { position: relative; } .fc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; cursor: zoom-in; font-size: 12.5px; color: var(--ink-2); }
 .fc.big { position: absolute; top: 0; right: 0; animation: grow .16s ease-out; width: min(680px, calc(100vw - 62px)); z-index: 9; padding: 14px 16px; cursor: default; border-color: var(--step); box-shadow: 0 12px 44px rgba(0,0,0,.45); font-size: 13.5px; } @keyframes grow { from { transform: scale(.92); opacity: .5; } }
@@ -155,25 +154,21 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       <div class="slot"><div class="fc" id="fcP" tabindex="0"><h3>How the previous equation improved</h3><p>Typical 30-day miss, by version.</p><div id="prog"></div><div class="more"><ol><li><b>First fair test:</b> average drift map</li><li><b>Free or stuck:</b> treats moving and stuck bergs differently</li><li><b>Memory:</b> a berg's recent speed carries on</li><li><b>Stop-and-go, ocean current, sea-ice push, stronger pushes far offshore:</b> the typical miss barely changes, but the score for the whole forecast area improves</li><li><b>Clean days:</b> a third of the "free" days in water 350–1,000 m deep were really the end of a stop. Without them the equation learns the true free drift, and stops happen about as often as recorded</li></ol><p>Grey: other versions we tried. Purple: statistical add-ons that explain nothing. The miss correction was run on an earlier version, and its gain is not clear on these years. Two later refits (a new drag formula and a joint fit) scored worse; they ran only on 2014–17, so they are not shown. All dots are scored on the same 2,328 forecasts (2010–13 and 2014–17). Those years also guided our choices, so expect smaller gains on new data. The new equation is not in this chart: it was scored on other years.</p></div></div></div>
       <div class="slot"><div class="fc" id="fcG" tabindex="0"><h3>Too short or too far?</h3><p>90-day misses. Line: a bell curve.</p><div class="more seg" id="shpSeg" role="group" aria-label="Forecast length"><button data-d="30">30 days</button><button data-d="90">90 days</button></div><div id="shape"></div><p class="more">Moving bergs, 2010–19. <span id="shpTxt"></span> Bars leaning right mean the bergs went farther than we said.</p></div></div>
       <div style="grid-column: 1 / -1">
-      <div class="sub">Hover or tap to enlarge. <b>The new equation beats boosted trees on average miss in all four tests</b>, clearly in two. For the typical miss it leads in three of four, but those leads could be chance. It never uses the berg's place on the map as such, only the local current, sea ice, wind, seabed and the Earth's turning.</div>
+      <div class="sub">Hover or tap to enlarge. <b>On 2020–26 the new equation and boosted trees tie.</b> In the earlier years its average miss is smaller in all four tests, clearly in two. The typical miss shows no clear winner in any test. Both miss far less than guessing "it stays put" on 2020–26. It never uses the berg's place on the map as such, only the local current, sea ice, wind, seabed and the Earth's turning.</div>
       <table class="acc" id="acc"></table>
-      <p class="sub">Moving bergs, same starts for all. 🟢 new equation misses least, 🔴 trees miss least. <b>Bold</b>: a statistically clear lead over the trees; the rest could be chance.</p>
-      <details class="sub"><summary>New equation against the previous one</summary>
-      <table class="acc chg" id="chg"></table>
-      <p>Miss in km, previous equation (23 December) → new equation. 🟢 smaller, 🔴 larger, ⚪ under 1% change. <b>No difference here is statistically clear.</b> The typical miss of moving bergs is slightly larger, the average mostly slightly smaller. What we gain is an explanation: the previous equation needed a fitted map of the usual drift, the new one does not. The median is the typical berg; the average also counts the few huge misses.</p>
-      </details>
+      <p class="sub">Moving bergs, same starts for all. 🟢 new equation misses least, 🔴 trees miss least, ⚪ under 1% apart or the same to the km. <b>Bold</b>: a statistically clear lead over the trees; the rest could be chance.</p>
       <details class="sub"><summary>Limits</summary>
       <ul class="why">
-        <li><b>Not a blind test.</b> The new equation was fitted on years before each test period, but we chose its parts, and the trees' settings, while looking at these same years. The ocean current was added after a first version without it failed on 2015–19.</li>
-        <li><b>Not scored yet</b> on 1992–99, on 2020–26, or beyond 90 days.</li>
+        <li><b>It missed our own pass rule on 2020–26.</b> The rule asked it to clearly beat looking up similar past tracks. It scored about 4% better, but that could be chance.</li>
+        <li><b>Not fully blind.</b> We chose its parts, and the trees' settings, while looking at 2010–19. The ocean current was added after a first version without it failed on 2015–19. On 2020–26 it was scored once, as the second equation we tested on those years.</li>
+        <li><b>Not scored yet</b> on 1992–99, or beyond 90 days.</li>
         <li><b>Stuck bergs: no clear change.</b> Most barely move.</li>
-        <li><b>The 90% areas are a little too small.</b> They hold 86% of moving bergs at 30 days and 84% at 90.</li>
-        <li><b>Weakest side: 0 to 60°E.</b> There its forecast areas scored 8–13% worse than the previous equation's (2015–19).</li>
+        <li><b>The 90% areas are a little too small.</b> On 2010–19 they hold 86% of moving bergs at 30 days and 85% at 90. On 2020–26 they hold 89% and 82%.</li>
         <li><b>We trust which forces matter, not yet their exact size.</b> On simulated bergs the method found the right forces, but only 4 of 18 sizes came back within 20%.</li>
         <li><b>Stops are borrowed.</b> The rules for when bergs get stuck and break free come from the previous equation.</li>
         <li><b>Part of the miss is future weather.</b> Knowing how the sea ice really moved would improve the scores by about 5–10%.</li>
       </ul>
-      <p>Test periods: 2010–14 (fitted up to 2009) and 2015–19 (fitted up to 2014). Forecasts use typical current, ice and wind for the time of year, not what really happened later.</p>
+      <p>Test periods: 2010–14 (fitted up to 2009), 2015–19 (fitted up to 2014) and 2020 to April 2026 (fitted up to 2019). Forecasts use typical current, ice and wind for the time of year, not what really happened later.</p>
       </details>
       </div>
       </div>
@@ -187,7 +182,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
     </div>
     <div class="card" role="tabpanel" id="pWhy" aria-labelledby="tWhy" hidden>
       <ul class="why">
-        <li><b>The ocean carries them.</b> Bergs move at 0.75–1.05 times the measured current, depending on the method. Without the current, the new equation's 90-day forecasts get 15% worse, more than for any other force (tested on 2010–14).</li>
+        <li><b>The ocean carries them.</b> Bergs move at 0.75–1.05 times the measured current, depending on the method. Without the current, the new equation's 90-day forecasts get 15% worse, more than for any other force (tested on 2010–14). <b>New years do not confirm this:</b> on 2020–26, an equation given the current from the opposite side of Antarctica forecast about as well.</li>
         <li><b>In winter, sea ice carries them.</b> Wind pushes the packed ice, and bergs caught in it follow (match 0.46 out of 1; 0.02 with ice from the wrong year). In open water the link is weak (0.15). Without sea ice, 90-day forecasts get 6% worse.</li>
         <li><b>The Earth's turning and the seabed slope steer them.</b> Without them, 90-day forecasts get 6% and 3% worse. The wind's direct push is less certain (2%, could be chance).</li>
         <li><b>Far offshore, the random pushes are about twice as strong</b> (more than 3,000 km from the pole, in water over 3,000 m). Bergs there forget their speed within about two days. Wind hardly explains these pushes. Ocean eddies are a suspect, not yet shown.</li>
@@ -197,7 +192,7 @@ h1 { font: 700 22px/1.15 var(--f); margin: 0; letter-spacing: -.01em; }
       </ul>
       <div class="sub">Try it: drop a stuck berg near the coast, then switch stop-and-go off.</div>
     </div>
-    <details class="foot"><summary>Data and method · <a href="../">Animated tracks</a></summary>Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading); drop a berg: underdamped fit with 200 km bases. New equation: underdamped fit without position bases; PASTIS kept 18 of 43 candidate terms built from current, sea ice, wind, seabed, coast and Coriolis. EPSG:3031.</details>
+    <details class="foot"><summary>Data and method · <a href="../">Animated tracks</a></summary>Data: BYU/NASA SCP scatterometer iceberg database (ASCAT, QuikSCAT, ERS, NSCAT, SeaWinds, SASS). Grounded bergs (<span id="gShare"></span> of fixes) left out. Fit: Stochastic Force Inference, Gaussian bases at 400 km (drift) and 700 km (spreading); drop a berg: underdamped fit with 200 km bases. New equation: underdamped fit without position bases; PASTIS kept 18 of 43 candidate terms (22 when fitted up to 2019) built from current, sea ice, wind, seabed, coast and Coriolis. EPSG:3031.</details>
   </aside>
 </div>
 <script>
@@ -213,11 +208,8 @@ const fmt = (v, d = 0) => v.toLocaleString('en-US', {maximumFractionDigits: d, m
 $('nMoving').textContent = fmt(S0.moving); $('nBergs').textContent = S0.bergs;
 
 { // moving bergs, same starts for all four, chosen without knowing the future (scripts/stopgo/card2.py in the research code)
-  const ACC = [['30 days, 2015–19', 55, 51, 47, 0, 100, 68, 65, 1], ['30 days, 2010–14', 100, 67, 69, 0, 133, 91, 86, 0], ['90 days, 2015–19', 139, 120, 117, 0, 263, 170, 160, 0], ['90 days, 2010–14', 298, 175, 161, 0, 349, 233, 198, 1]];    // median: stays put, trees, new equation, clear?, then the same for the average (scripts/covbasis/table_trees.py)
-  $('acc').innerHTML = '<thead><tr>' + ['Miss, km', 'Stays put', 'Trees', 'New SFI', 'Best'].map(n => '<th scope="col">' + n + '</th>').join('') + '</tr></thead>' + ['Typical miss (median)', 'Average miss'].map((n, i) => '<tbody><tr><th scope="rowgroup" colspan="5"><b>' + n + '</b></th></tr>' + ACC.map(r => { const v = r.slice(1 + 4 * i, 5 + 4 * i), w = v[2] < v[1] ? '🟢 SFI' : '🔴 Trees'; return '<tr><th scope="row">' + r[0] + '</th>' + v.slice(0, 3).map(x => '<td>' + x + '</td>').join('') + '<td>' + (v[3] ? '<b>' + w + '</b>' : w) + '</td></tr>'; }).join('') + '</tbody>').join('');
-  const CHG = [[0,"30 d, 2015–19",43.8,45.3,3,0,69.7,68.6,-2,0],[0,"30 d, 2010–14",59.4,62.3,5,0,84,81.7,-3,0],[0,"90 d, 2015–19",104,111,7,0,157,159,1,0],[0,"90 d, 2010–14",144,149,3,0,201,194,-4,0],[1,"30 d, 2015–19",3.7,3.7,0,0,10.5,10.5,0,0],[1,"30 d, 2010–14",4,4,0,0,8.5,8.7,2,0],[1,"90 d, 2015–19",7.5,7.5,0,0,29.7,30,0,0],[1,"90 d, 2010–14",6.4,6.6,2,0,24.3,23.7,-2,0]];    // stuck bergs?, test, median before, after, % change (0: under 1%), clear?, then the same for the average (scripts/covbasis/table_dash.py)
-  const chg = (a, b, p, ok) => { const t = a + ' → ' + b + ' ' + (p < 0 ? '🟢 ' : p > 0 ? '🔴 ' : '⚪ ') + (p < 0 ? '−' + -p : p > 0 ? '+' + p : 0) + '%'; return '<td>' + (ok && p ? '<b>' + t + '</b>' : t) + '</td>'; };
-  $('chg').innerHTML = '<thead><tr><th scope="col">Miss, km</th><th scope="col">Median</th><th scope="col">Average</th></tr></thead>' + ['Moving bergs', 'Stuck bergs'].map((n, i) => '<tbody><tr><th scope="rowgroup" colspan="3"><b>' + n + '</b></th></tr>' + CHG.filter(r => r[0] === i).map(r => '<tr><th scope="row">' + r[1] + '</th>' + chg(...r.slice(2, 6)) + chg(...r.slice(6, 10)) + '</tr>').join('') + '</tbody>').join('');
+  const ACC = [['30 days, 2020–26', 79.8, 55.1, 55.0, 0, 105.4, 74.4, 73.5, 0], ['30 days, 2015–19', 55.2, 50.8, 47.0, 0, 100.1, 68.2, 65.5, 1], ['30 days, 2010–14', 100, 67, 69, 0, 133, 91, 86, 0], ['90 days, 2020–26', 222.5, 132.8, 132.2, 0, 265.8, 171.2, 171.9, 0], ['90 days, 2015–19', 139.2, 119.8, 119.4, 0, 262.9, 170.2, 161.1, 0], ['90 days, 2010–14', 298, 175, 161, 0, 349, 233, 198, 1]];    // median: stays put, trees, new equation, clear?, then the same for the average (scripts/covbasis/table_trees.py, score_fix.py and score2020.py)
+  $('acc').innerHTML = '<thead><tr>' + ['Miss, km', 'Stays put', 'Trees', 'New SFI', 'Best'].map(n => '<th scope="col">' + n + '</th>').join('') + '</tr></thead>' + ['Typical miss (median)', 'Average miss'].map((n, i) => '<tbody><tr><th scope="rowgroup" colspan="5"><b>' + n + '</b></th></tr>' + ACC.map(r => { const v = r.slice(1 + 4 * i, 5 + 4 * i), w = Math.abs(v[2] / v[1] - 1) < .01 || Math.round(v[2]) === Math.round(v[1]) ? '⚪ Tie' : v[2] < v[1] ? '🟢 SFI' : '🔴 Trees'; return '<tr><th scope="row">' + r[0] + '</th>' + v.slice(0, 3).map(x => '<td>' + Math.round(x) + '</td>').join('') + '<td>' + (v[3] ? '<b>' + w + '</b>' : w) + '</td></tr>'; }).join('') + '</tbody>').join('');
   const line = p => 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L'), tx = (x, y, s, a = '', c = '') => '<text x="' + x + '" y="' + y + '" text-anchor="' + (a || 'start') + '" class="' + c + '">' + s + '</text>';
   const dot = (p, r, c) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + r + '" fill="var(--' + c + ')" stroke="var(--panel)" stroke-width="2"/>', grid = y => '<path d="M48 ' + y + 'H548" stroke="var(--rule)"/>';
   const svg = (s, t) => '<svg viewBox="0 0 560 290" role="img" aria-label="' + t + '">' + s + '</svg>';
