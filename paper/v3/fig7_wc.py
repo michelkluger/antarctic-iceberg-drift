@@ -1,0 +1,21 @@
+"""Figure 7: which influences the equation needs (2010-2014), and one forecast. Covariate model wc."""
+exec(open("C:/Users/miche/iceberg-drift/paper/v3/figs.py",encoding="utf-8").read().split("\ndef tracks():")[0])
+import matplotlib.ticker
+minus=matplotlib.ticker.FuncFormatter(lambda v,_:f"{v:.0f}".replace("-","−"))
+H_=7.3; fig=plt.figure(figsize=(TWO,H_)); a=fig.add_axes([.215,.6,.285,.365]); a.vert=False
+# change of the energy score when the model is refitted without one influence: notes/experiments-log.md, "Which factors the forecast needs"
+S=[("Ocean current",(8.8,3.7,15.3),(14.8,4.7,23.6),1),("Sea ice",(2.5,0,7.2),(5.7,1.8,13.6),1),("Turning (Coriolis)",(2.8,1.1,4.9),(5.5,.5,10.3),1),("Push of slope\nand coast",(1.4,.4,2.7),(2.9,.8,5.0),1),("All depth and\ncoast terms",(2.2,.7,4.5),(2.6,-.3,6.8),0),("Wind",(1.8,.6,2.6),(2.1,-1.1,3.8),0)]
+for y,(l,p,q,k) in enumerate(S):
+    for v,mk,dy in ((p,"o",-.16),(q,"s",.16)): ebar(a,y+dy,*v,MOD if k else CTL,mk,None if k else "white")
+a.set_yticks(range(len(S)),[s[0] for s in S]); a.set_ylim(5.6,-.6); a.axvline(0,color=INK,lw=.8,zorder=0); a.grid(axis="x"); a.spines["left"].set_visible(False); a.tick_params(axis="y",length=0,labelcolor=INK,labelsize=6.8); a.set_xlabel("Increase in error score, 2010–2014 (%)"); a.xaxis.set_major_formatter(minus)
+a.legend(handles=[Line2D([],[],marker="o",color=INK,ms=4.6,lw=1.3,label="30 days"),Line2D([],[],marker="s",color=INK,ms=4.2,lw=1.3,label="90 days")],loc="lower right",borderaxespad=.2,fontsize=6.5); a2=fig.add_axes([.01,.6,.48,.365],frameon=False); a2.set_xticks([]); a2.set_yticks([]); panel(a2,"a","Error added by removing each influence")
+z=np.load(B+"cov_test/detail_x_G_G_m_final_wc_d90.npz",allow_pickle=True); cl,x0,xe,day=z["cl"].astype(float),z["x0"].astype(float),z["xe"].astype(float),z["day0"].astype(int); mu=cl.mean(1); miss=np.hypot(*(mu-xe).T); mv=z["gpast"].astype(int)==0; go=np.hypot(*(xe-x0).T); med,mg=np.median(miss[mv]),np.median(go[mv]); seg=z["seg"].astype(str); k=np.flatnonzero(mv&np.char.startswith(np.char.lower(seg),"d28")); i=k[np.argmin(abs(np.log(miss[k]/med))+abs(np.log(np.maximum(go[k],1)/mg)))]
+V_=np.cov(cl[i].T); w,v=np.linalg.eigh(V_); d2=np.einsum("ni,ij,nj->n",cl[i]-mu[i],np.linalg.inv(V_),cl[i]-mu[i]); r=np.sqrt(np.percentile(d2,90)); print("EXAMPLE",seg[i],dates(day[i]),"miss",miss[i].round(),"median",med.round(),"moved",go[i].round(),"median",mg.round(),"starts",len(k),"paths",cl.shape[1])
+c=cl[i]; g=f[f.seg.str.startswith("d28/ascat#")&(f.day>=day[i]-30)&(f.day<=day[i]+90)]; p,q=g[g.day<=day[i]],g[g.day>=day[i]]; an=np.linspace(0,6.283,60); el=mu[i]+r*np.c_[np.cos(an),np.sin(an)]*np.sqrt(w)@v.T; pts=np.r_[c[np.sqrt(d2)<=1.6*r],el,q[["x","y"]].values,p[["x","y"]].values]; C=(pts.min(0)+pts.max(0))/2; W=np.ptp(pts,0).max()/2*1.08
+b=fig.add_axes([.55,.9648-.445*TWO/H_*.94,.445,.445*TWO/H_*.94]); base(b,(C[0]-W/.94,C[0]+W/.94),(C[1]-W,C[1]+W)); b.plot(*c.T,"o",ms=2.6,color=MOD,alpha=.75,mew=0,zorder=3); b.add_patch(Ellipse(mu[i],2*r*np.sqrt(w[1]),2*r*np.sqrt(w[0]),angle=np.degrees(np.arctan2(v[1,1],v[0,1])),fill=False,ec=MOD,lw=1.7,zorder=4)); b.plot(p.x,p.y,color="white",lw=2.6,zorder=4.5); b.plot(p.x,p.y,color=OBS,lw=1.1,ls=(0,(2,1.2)),zorder=5); b.plot(q.x,q.y,color="white",lw=3,zorder=4.5); b.plot(q.x,q.y,color=OBS,lw=1.6,zorder=5); b.plot(*x0[i],"o",ms=5.5,mfc="white",mec=OBS,mew=1.3,zorder=6); b.plot(*xe[i],"o",ms=6,color=OBS,mec="white",mew=.8,zorder=6)
+b.plot([C[0]-W*.98,C[0]-W*.98+100],[C[1]-W*.92]*2,color=INK,lw=1.6,zorder=7); b.text(C[0]-W*.98+50,C[1]-W*.89,"100 km",ha="center",va="bottom",fontsize=6.5,path_effects=HALO,zorder=7); panel(b,"b",f"D28, 90 days from {dates(day[i]):%d %B %Y}".replace(" 0"," "))
+b.legend(handles=[Line2D([],[],color=OBS,lw=1.6,label="observed"),Line2D([],[],marker="o",ls="",color=MOD,ms=3,label=f"{cl.shape[1]} simulated ends"),Line2D([],[],color=MOD,lw=1.7,label="90% of them")],loc="upper center",bbox_to_anchor=(.5,-.005),ncol=3,columnspacing=1.2,handletextpad=.5)
+CUT=3.85                                           # the scores are in Table 5 and the supplement only: drop the space below a and b
+q=[(x,x.get_position().bounds) for x in fig.axes]; fig.set_size_inches(TWO,H_-CUT); s=H_/(H_-CUT)
+for x,(l,b0,w_,h_) in q: x.set_position([l,(b0-CUT/H_)*s,w_,h_*s])
+save(fig,D+"fig7_wc_ab")

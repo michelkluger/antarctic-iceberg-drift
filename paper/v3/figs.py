@@ -9,6 +9,14 @@ def graticule(a,x0,x1,y0,y1):
     for t,x,y in (("0°",0,y1-140),("90°E",x1-190,60),("180°",0,y0+130),("90°W",x0+230,60)): a.text(x,y,t,color=SEC,ha="center",va="center",fontsize=6,path_effects=HALO,zorder=6)
 def ebar(a,x,v,lo,hi,c,m="o",mfc=None,lab=None,ls="-"): a.plot([x,x] if a.vert else [lo,hi],[lo,hi] if a.vert else [x,x],color=c,lw=1.3,solid_capstyle="round",zorder=3); a.plot(*((x,v) if a.vert else (v,x)),m,ms=5,color=c,mfc=mfc or c,mec=c if mfc else "white",mew=1.1 if mfc else .7,zorder=5,label=lab)
 
+ZD_=None
+def base(a,xl,yl):                                  # replaces the v2 version: lines and islands from the 2.5 km seabed (map_depth.py), not the 50 km smoothed one, which shifts them off small islands
+    global ZD_
+    if ZD_ is None: ZD_=dict(np.load("C:/Users/miche/iceberg-drift/raw/bathy/map_depth_2500m.npz"))
+    z=ZD_["ax"]; i=np.flatnonzero((z>=xl[0]-20)&(z<=xl[1]+20)); j=np.flatnonzero((z>=yl[0]-20)&(z<=yl[1]+20)); n=np.ix_(j,i); x_,y_=z[i],z[j]; l_=ZD_["land"][n].astype(float)
+    a.contourf(x_,y_,ZD_["d"][n],[-1e4,1000,2000,3500,1e4],colors=SEA,zorder=0); a.contour(x_,y_,ZD_["d1000"][n],[1000],colors=ISO,linewidths=.7,zorder=1); a.contour(x_,y_,ZD_["d2000"][n],[2000],colors=ISO,linewidths=.5,zorder=1)
+    a.contourf(x_,y_,l_,[.5,2],colors=[LAND],zorder=1.5); a.contour(x_,y_,l_,[.5],colors=COAST,linewidths=.4,zorder=2)
+    a.set_aspect("equal"); a.set_xticks([]); a.set_yticks([]); a.set_xlim(*xl); a.set_ylim(*yl); [s.set_visible(True) for s in a.spines.values()]
 def tracks():                                       # fig 1: all tracks, and three of them
     fig=plt.figure(figsize=(TWO,4.12)); X,Y=(-3800,3800),(-3650,4150); w=.488; h=w*7800/7600*TWO/4.12
     b=fig.add_axes([.004,.075,w,h]); base(b,X,Y); graticule(b,*X,*Y); panel(b,"a","All tracks, 1978–2026")
@@ -42,7 +50,41 @@ def seabed():                                       # fig 2: direction, alignmen
     a.legend(handles=[Line2D([],[],marker="o",color=OBS,ms=5,mec="white",lw=1.3,label="all"),Line2D([],[],marker="s",color=OBS,ms=4.5,mfc="white",lw=1.3,label="East Antarctica"),Line2D([],[],marker="^",color=OBS,ms=5,mfc="white",lw=1.3,label="Weddell Sea")],loc="upper center",ncol=3,columnspacing=1.2,borderaxespad=0)
     fig.legend(handles=ROSE_KEY[:1]+[Line2D([],[],color=CTL,marker="o",mfc="white",mew=1.1,ms=4.5,lw=1.6,label="control: seabed elsewhere")],loc="center",bbox_to_anchor=(.77,.71),ncol=2,columnspacing=1.2,fontsize=6.5); save(fig,D+"fig2")
 
-def packice3():                                     # fig 3: anomalies, control, and every subset
+def packice3():                                     # fig 3: ice cover (main), one iceberg, all icebergs; the time shift goes to figS_shift
+    s=open("s4_ice.py",encoding="utf-8").read().split("real = Ua[0, 0]")[0]; o="off = [0, 365, -365, 730, -730, 1095, -1095]"; assert s.count(o)==1; SH=[-30,-20,-10,0,10,20,30]; E={}; exec(s.replace(o,f"off = {SH+[365]}"),E)
+    Va,Ua,fam,boot=E["Va"],E["Ua"],E["fam"],E["boot"]; base=E["dense"]&E["win"]; ok=lambda *x:np.logical_and.reduce([np.isfinite(q).all(1) for q in x]); H_=5.6; fig=plt.figure(figsize=(TWO,H_))
+    a=fig.add_axes([.61,.085,.38,.29]); ed=np.array([-90,-50,-30,-18,-9,0,9,18,30,50,90.]); B_=range(len(ed)-1)
+    for u,c,fc in ((Ua[365,0],CTL,"white"),(Ua[0,0],OBS,OBS)):
+        k=base&ok(u,Va); X,Y,F=u[k].ravel(),Va[k].ravel(),np.repeat(fam[k],2); b=np.digitize(X,ed)-1; g=lambda q:np.array([Y[q][b[q]==i].mean() if (b[q]==i).any() else np.nan for i in B_]); lo,hi=boot(F,g); x=[X[b==i].mean() for i in B_]; v=g(np.arange(len(X))); print("a",k.sum(),np.round(v,1))
+        a.fill_between(x,lo,hi,color=c,alpha=.18,lw=0); a.plot(x,v,"-o",color=c,mfc=fc,mec="white" if fc==OBS else c,ms=5)
+    a.axhline(0,color=RULE,lw=.6,zorder=0); a.axvline(0,color=RULE,lw=.6,zorder=0); a.set_xlabel("Ice motion, departure from usual (km per 10 days)"); a.set_ylabel("Iceberg motion,\nsame units",labelpad=2); a.set_ylim(-35,42); a.set_yticks([-20,0,20]); panel(a,"c","Icebergs move with the ice of the same days")
+    a.legend(handles=[Line2D([],[],marker="o",color=OBS,ms=5,mec="white",label="ice of the same days"),Line2D([],[],marker="o",color=CTL,mfc="white",ms=5,label="control: ice one year later")],loc="upper left",borderaxespad=.1,fontsize=6.5)
+    g_=plt.figure(figsize=(ONE,2.3)); a=g_.add_axes([.14,.19,.83,.68]); S=[Ua[q,0] for q in SH]; J=np.flatnonzero(base&ok(Va,*S)); f_=lambda q:np.array([(u[J[q]]*Va[J[q]]).sum()/np.sqrt((u[J[q]]**2).sum()*(Va[J[q]]**2).sum()) for u in S]); v=f_(np.arange(len(J))); lo,hi=boot(fam[J],f_); print("b",len(J),v.round(2),lo.round(2),hi.round(2)); assert v.argmax()==3
+    a.fill_between(SH,lo,hi,color=OBS,alpha=.18,lw=0); a.plot(SH,v,"-o",color=OBS,mec="white",ms=5); a.axhline(0,color=RULE,lw=.6,zorder=0); a.set_xticks(SH,["−30","−20","−10","0","+10","+20","+30"]); a.set_ylim(-.05,.55); a.set_yticks([0,.2,.4]); a.grid(axis="y"); a.set_ylabel("Correlation"); a.set_xlabel("Ice taken earlier (−) or later (+), days"); panel(a,"","The link fades when the ice is shifted in time",x=-.03); save(g_,D+"figS_shift")
+    # one iceberg: the longest unbroken run of 10-day moves in dense winter ice, picked by length only
+    U,P,Q,seg,t=E["U"],E["P"],E["Q"],E["a"].seg.values,E["t"]; k=base&ok(U[0,0],U[365,0]); ix={(s_,d):i for i,(s_,d) in enumerate(zip(seg,t)) if k[i]}; c=[]
+    for (s_,d),i in ix.items():
+        if (s_,d-10) in ix: continue
+        q=[i]
+        while (s_,d+10*len(q)) in ix: q.append(ix[s_,d+10*len(q)])
+        if len(q)>len(c): c=q
+    path=lambda u:np.vstack([P[c[0]],P[c[0]]+np.cumsum(u[c],0)]); W=[(path(U[365,0]),CTL,(0,(3,1.5)),"ice one year later"),(path(U[0,0]),OBS,(0,(3,1.5)),"ice of the same days"),(np.vstack([P[c],Q[c[-1]]]),INK,"-","iceberg")]; assert E["a"].berg[c[0]]=="a56" and len(c)==22
+    a=fig.add_axes([.03,.03,.46,.345]); al=np.vstack([w[0] for w in W]); m=(al.min(0)+al.max(0))/2+[0,10]; w_=np.ptp(al[:,0])/2*1.13; h=w_*(.345*H_)/(.46*TWO); X,Y=np.meshgrid(np.linspace(m[0]-w_,m[0]+w_,300),np.linspace(m[1]-h,m[1]+h,200)); a.contourf(X,Y,E["bat"]("h",np.c_[X.ravel(),Y.ravel()]).reshape(X.shape),[-1e5,0],colors=[LAND])
+    for w,col,ls,l in W: a.plot(*w.T,color=col,ls=ls,lw=1.5); a.plot(*w[-1],"o",color=col,ms=6,mec="white"); a.annotate(l,w[-1],xytext={"iceberg":(-1,-7),"ice of the same days":(-5,17),"ice one year later":(-4,-22)}[l],textcoords="offset points",ha="left",va="bottom" if l=="ice of the same days" else "top",fontsize=7,path_effects=HALO)
+    a.plot(*W[2][0][0],"s",color=INK,ms=5,mec="white"); a.annotate("start",W[2][0][0],xytext=(0,-6),textcoords="offset points",ha="center",va="top",fontsize=7,path_effects=HALO); a.set_xlim(m[0]-w_,m[0]+w_); a.set_ylim(m[1]-h,m[1]+h); a.set_xticks([]); a.set_yticks([]); a.spines[:].set_visible(False)
+    x0,y0=m[0]+w_*.62,m[1]+h*.8; a.plot([x0,x0+100],[y0]*2,color=INK,lw=1.6); a.text(x0+50,y0+h*.03,"100 km",ha="center",va="bottom",fontsize=6.5); panel(a,"b","Iceberg A56 and the pack ice, April–November 2014")
+    # 427 radar pairs, ice 20-45 km away; share and ranges as printed by s1_lock.py (ice drift from the maps as instrument, so the line is steeper than a plain best fit)
+    A=pd.read_parquet("C:/Users/miche/iceberg-drift/raw/s1/giants_new/lock.parquet"); A=A[A.ice.notna()]; L=16; st=lambda q,p:np.r_[q[p[0]]-q[p[0]].mean(),q[p[1]]-q[p[1]].mean()]; assert len(A)==427
+    for i,(l,q,s_,r_) in enumerate((("86–95%",A[A.ice<.95],.58,"0.44–0.80"),("95–98%",A[(A.ice>=.95)&(A.ice<.98)],.76,"0.64–0.91"),("98% or more",A[A.ice>=.98],.94,"0.82–1.09"))):
+        x,y,z=[st(q,p) for p in (("cxb","cyb"),("bx","by"),("cxr","cyr"))]; assert abs((z*y).sum()/(z*x).sum()-s_)<.006; o=(np.abs(np.c_[x,y])>L).any(1).reshape(2,-1).any(0); print("cover",l,len(q),"pairs; outside the frame",o.sum())
+        a=fig.add_axes([.07+.318*i,.535,.284,.284*TWO/H_]); hb=a.hexbin(x,y,gridsize=24,extent=(-L,L,-L,L),mincnt=1,cmap=OBS_RAMP,bins="log",linewidths=.15,edgecolors="face"); hb.set_clim(1,30); a.plot([-L,L],[-L,L],color=SEC,lw=.7,ls=(0,(4,3))); a.plot([-L,L],[-L*s_,L*s_],color="white",lw=3); a.plot([-L,L],[-L*s_,L*s_],color=INK,lw=1.5)
+        a.set_xlim(-L,L); a.set_ylim(-L,L); a.set_xticks([-10,0,10]); a.set_yticks([-10,0,10],None if i==0 else [""]*3); a.set_xlabel("Nearby ice motion (km/day)"); a.annotate(f"Ice cover {l}",(0,1),xytext=(0,4),xycoords="axes fraction",textcoords="offset points",va="bottom",fontsize=7.5)
+        a.text(-L*.94,L*.94,f"share {s_:.2f}",va="top",fontsize=9,fontweight="bold"); a.text(-L*.94,L*.76,r_,va="top",fontsize=6.5,color=SEC)
+        if i==0: a.set_ylabel("Iceberg motion (km/day)",labelpad=1); panel(a,"a","The denser the ice, the closer icebergs follow",dy=18); a.text(9.2,12.1,"moves fully\nwith the ice",rotation=45,fontsize=6.5,color=SEC,ha="center",va="center",linespacing=1)
+    cx=a.inset_axes([.66,.1,.3,.025]); cb=fig.colorbar(hb,cax=cx,orientation="horizontal",ticks=[1,10]); cb.ax.set_xticklabels(["1","10"],fontsize=6); cb.ax.minorticks_off(); cb.outline.set_visible(False); cb.ax.tick_params(length=0,pad=1.5); cb.ax.set_title("values per cell",fontsize=6,color=SEC,pad=2)
+    save(fig,D+"fig3")
+
+def packice_all():                                  # supplement: the former fig 3, anomalies, control, and every subset
     i_=ice(); H_=6.75; fig=plt.figure(figsize=(TWO,H_)); L=100
     for p,x0,u,t,cm in (("a",.085,i_["real"],"Pack ice of the same days",OBS_RAMP),("b",.585,i_["Ua"][365,0],"Control: pack ice of one year later",CTL_RAMP)):
         w=.375; q_=fig.add_axes([x0,.97-w*TWO/H_,w,w*TWO/H_]); Va=i_["Va"]; q=i_["k"]&np.isfinite(u).all(1)&np.isfinite(Va).all(1); m=i_["vcorr"](u,Va,i_["fam"],i_["k"]); print(t,m)
@@ -58,7 +100,7 @@ def packice3():                                     # fig 3: anomalies, control,
         if k: w=g(c,"ice next year"); ebar(a,y+.22,w["corr"],w.lo,w.hi,CTL,"o","white")
     a.set_yticks(Y,[l for l,_,_ in rows]); a.set_ylim(12.3,-.6); a.set_xlim(-.06,.85); a.axvline(0,color=RULE,lw=.8,zorder=0); a.axhline(3.85,color=RULE,lw=.6); a.grid(axis="x"); a.spines["left"].set_visible(False); a.tick_params(axis="y",length=0,labelcolor=INK,labelsize=6.5); a.set_xlabel("Correlation with ice motion"); a2=fig.add_axes([.035,.07,.8,.385],frameon=False); a2.set_xticks([]); a2.set_yticks([]); panel(a2,"c","By ice cover, and within dense ice, Apr–Oct")
     a.legend(handles=[Line2D([],[],marker="o",color=OBS,ms=4.5,mec="white",lw=1.3,label="same days"),Line2D([],[],marker="o",color=CTL,mfc="white",ms=4.5,lw=1.3,label="one year later")],loc="upper right",borderaxespad=0,bbox_to_anchor=(1.02,1.0),fontsize=6.5)
-    save(fig,D+"fig3")
+    save(fig,D+"figS_ice")
 
 def stops():                                        # fig 4: where they stop, who stops, when they leave, what radar confirms
     s=pd.read_csv(OUT+"stops.csv"); m=pd.read_csv(OUT+"leave_month.csv"); fig,ax=plt.subplots(2,2,figsize=(TWO,4.1)); fig.subplots_adjust(.065,.105,.99,.94,wspace=.17,hspace=.58)
@@ -109,7 +151,7 @@ def blindtest():                                    # fig 5: what the script kep
         if h==30: a.legend(handles=[Line2D([],[],marker="o",color=MOD,ms=5,mec="white",lw=1.3,label="all icebergs"),Line2D([],[],marker="o",color=MOD,ms=5,mfc="white",lw=1.3,label="families new since 2020")],loc="lower left",borderaxespad=.1,bbox_to_anchor=(-.02,-.02),fontsize=6.5)
     save(fig,D+"fig5")
 import matplotlib.ticker
-for fn in (tracks,seabed,packice3,stops,blindtest):
+for fn in (tracks,seabed,packice3,packice_all,stops,blindtest):
     if pick and fn.__name__ not in pick: continue
     try: fn(); print("ok",fn.__name__)
     except Exception:

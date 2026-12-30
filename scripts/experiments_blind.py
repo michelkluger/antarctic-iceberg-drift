@@ -777,6 +777,14 @@ def v0(i, n=4):
     while len(st) < n and j - 1 >= 0 and seg[j - 1] == seg[i] and day[j - 1] == day[j] - 1:
         st.append(Xv[j] - Xv[j - 1]); j -= 1
     return np.mean(st, 0) if st else np.zeros(2)
+COVF = COVS = COVD = None                               # COVS: start day of every path, for a force that remembers the ice of the launch
+if "cov" in A:                                   # cov=FILE.npz:real|typical|wrongN: the covariate-only force (covbasis/) replaces every force term and D; stops and kicks stay
+    assert BATCH_ARG and "jax" not in A, "cov: numpy batch path only"
+    from covbasis.sim_force import load as _covload
+    if "covd" in A:                              # covd=FILE.npz[,mix]: random kicks from D(x,v) of diff_check.py; mix (control): each moving path gets the D of another moving path
+        assert not {"kick", "aniso"} & set(A), "covd replaces kick and aniso"
+        COVF, D, COVD = _covload(A["cov"], A["covd"].split(",")[0])
+    else: COVF, D = _covload(A["cov"])
 L = np.linalg.cholesky(2 * DSCALE * D + 1e-9 * np.eye(2)); hh = 1.0 / SUB
 if WIND and ("clim" in WMODES or "lead7" in WMODES):
     wind.climatology(TRAIN_END)
@@ -923,6 +931,7 @@ if JAXF:
             if MTAU: m = m + (hh / MTAU) * (v - m)
         return x, v, m
 def force_b(x, v, tk, m=None, hd=None, sm=None, iv=None):   # force() for many starts at once: tk, sm per particle
+    if COVF: return COVF(x, v, tk, COVS)
     f = FSC * np.stack([grid_at(np, FG[0], "x", x), grid_at(np, FG[0], "y", x)], -1) + v @ Gm.T
     if DRAG: f = f + (v * np.sqrt((v ** 2).sum(-1, keepdims=True) + 1e-6)) @ mats["quadratic drag"].T
     if SHF: f = f + (v * shallow(np, x)[:, None]) @ mats["shallow-water friction"].T
@@ -952,6 +961,7 @@ RSLOW = float(A.get("relslow", 1))             # relslow=0.6: a berg freed less 
 assert (HDUR and GV and "batch" in A) or not ({"reground", "relslow"} & set(A)), "reground and relslow need hdur, groundv and batch"
 assert BATCH_ARG or "stops" not in A, "stops needs batch"
 assert HDUR or "relseason" not in A, "relseason needs hdur"
+DUSED = []                                       # average D of the moving paths, per substep
 def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") for every k in ks; None where a start blew up
     B = len(ks); i0v = np.array([S[k][0] for k in ks]); rep = lambda a: np.repeat(np.asarray(a), n, axis=0)
     rngs = [np.random.default_rng([SEED, 1000 + k] if SEED else 1000 + k) for k in ks]
@@ -977,7 +987,8 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
     if HCURE:
         q0 = np.digitize(grid_at(np, GRID, "hs", Xv[i0v]), E_G)
         perm = stuck & np.concatenate([np.random.default_rng([SEED, 9000 + k] if SEED else 9000 + k).random(n) < PI[q] for k, q in zip(ks, q0)]); trans = stuck & ~perm
-    d0 = rep(day[i0v]).astype(float); alive = np.ones(B, bool); snap = {}
+    global COVS
+    d0 = COVS = rep(day[i0v]).astype(float); alive = np.ones(B, bool); snap = {}
     smj = jnp.asarray(sm if SAM else np.zeros(len(x))); mz = np.zeros_like(x)
     for st in range(DAYS * SUB):
         if st % SUB == 0:
@@ -995,7 +1006,15 @@ def simulate_batch(ks, n=NP):                  # simulate(S[k][0], k, "known") f
             nz = np.concatenate([draw(r, (n, 2)) for r in rngs])
             if KICK != 1.0: nz = nz * kickw(xday)
             if ANI: nz = anik(nz, np.where(np.isfinite(xday), xday, 0.0))
-            v = v + force_b(x, v, d0 + st * hh, m, hd, sm, ivd) * hh + np.sqrt(hh) * nz @ L.T
+            if COVD:                             # Ito: D at the start of the substep; symmetric root, so the draws stay paired with the constant-D runs
+                Dx = COVD(x, v, d0 + st * hh); fr = np.flatnonzero(~stuck)
+                if A["covd"].endswith(",mix"):
+                    if st % SUB == 0: don = np.arange(len(x)); don[fr] = np.random.default_rng([7, ks[0], st]).permutation(fr)
+                    Dx = Dx[don]
+                w_, U_ = np.linalg.eigh(2 * DSCALE * Dx); nz = np.einsum("nij,nj,nkj,nk->ni", U_, np.sqrt(w_), U_, nz)
+                if len(fr): DUSED.append(np.trace(Dx[fr], axis1=1, axis2=2).mean() / 2)
+            else: nz = nz @ L.T
+            v = v + force_b(x, v, d0 + st * hh, m, hd, sm, ivd) * hh + np.sqrt(hh) * nz
             if GROUND: v[stuck] = 0.0
             x = x + v * hh
             if MTAU: m = m + (hh / MTAU) * (v - m)
@@ -1111,6 +1130,7 @@ if PAST:                                     # dead reckoning: keep the last 4-d
     V0 = np.array([v0(a) for a, _ in S])
     for nm, mu_ in (("persist", Xv[i0s] + DAYS * V0), ("dpersist", Xv[i0s] + V0 * tau * (1 - np.exp(-DAYS / tau)))):
         np.savez(f"{SRC}/detail_x_{WIN}_{nm}{STEP}_past{HTAG}{DSUF}.npz", err=np.hypot(*(XE - mu_).T), d2=np.full(len(S), np.inf), x0=Xv[i0s], seg=seg[i0s], mu=mu_, xe=XE, **EXTRA)
+if COVD: print(f"average D used on moving paths {np.mean(DUSED):.2f}, constant D {np.trace(D) / 2:.2f} km2/day3", flush=True)
 from runlog import log_run
 _mv = ~GPAST[i0s]
 log_run(SRC, script="experiments.py", win=WIN, run=NAME, args=" ".join(sys.argv[3:]),

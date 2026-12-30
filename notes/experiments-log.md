@@ -2385,6 +2385,16 @@ Picked by rule (first usable start, then the next at least 90 days later), never
 D32 released once in Nov 2022 (paper/v3/fig_d32_once.py, saved paths): the middle simulation follows the same route along the slope but is off in time: 666, 781, 593 km after 1, 2, 3 years and 1,109 km at the end (3.4 years, real displacement 4,346 km). Always inside the 90% area, which by then spans most of the Weddell Sea. The real iceberg leaves the slope; the middle simulation stays on it. One iceberg; for all 59 releases see the entry on to_the_end (median 1,027 against 1,734 km, 54% inside).
 Same run every 3 months (d32_once.png redrawn): miss 161, 75, no data, 666, 878, 1182, no data, 781, 384, 290, 136, 593, 989 km at months 3-39, 1,109 km at the end. The miss comes from stops at different times: the real iceberg barely moved between months 6 and 12 (730 to 737 km from the start) while the simulated one went on; the simulated one barely moved between months 24 and 30 while the real one caught up. One iceberg, one simulation of 300: an illustration, not a test.
 
+## Radar tracks shared privately by other authors (2026-12-26/27)
+Three checks were made on tracks that are not public. Results and scripts are kept off GitHub until the authors agree. No result elsewhere in this log uses these tracks.
+
+## Small icebergs: pace against the pack ice, two sources of tracks (2026-12-26)
+- **Own tracks from Sentinel-1, pilot: works on the third try.** 80 images, March to May 2019, 410 x 410 km off the Larsen C Ice Shelf, 100 m pixels. First try failed (30 of 40 links right, neighbours 0.47). Second try, tracks of 6+ links, failed one of three tests (34 of 40; the rest mostly edges of land or of A68a). Third try, edges and possible floes removed by eye: 28 of 29 right with 10 of 10 decoys caught, neighbours 0.92, A68b within 5.0 km (median) of our ASCAT track.
+- **Yield:** 42 tracks, 0.8 to 12 km2, 6 to 46 days, 29 of them moving; some are the same iceberg picked up again. The cleaning by eye is not automatic yet.
+- **Pace: undecided by the rule.** Iceberg against ice motion in the same images: slope 0.89 [0.76, 0.94] (needed: all above 0.8). Wrong-date control 0.00. Points to small icebergs moving nearly with the pack ice, unlike giants (0.52, other method and years), but only 11 independent groups, one region, one season. A dropped floe or a kept one would shift this.
+- **Side finding:** our ASCAT positions of A68b are about 30 km off in the first 5 weeks of March-April 2019; radar and NIC agree within 1.4 km.
+- Scripts: paper/v3/s1_get.py, s1_common.py, s1_track.py, s1_check.py, s1_check2.py, s1_check3.py, s1_pace.py.
+
 ## Small icebergs keep pace with the ice around them; the distant ice we used for giants overstates the lag (2026-12-26)
 - **More tracks:** Sentinel-1, March to May, two boxes of 410 km. South-western Weddell Sea 2018, 2019, 2020, 2021, 2025, 2026; off Larsen C 2018, 2020, 2021. Automatic filter frozen on the pilot. Left out by the rule: sw2018 (neighbours 0.44, although 21 of 22 pairs right by eye), sw2021 (8 of 9), lc2020 (land, floes), lc2021 (about half look like ice floes), lc2018 and sw2026 (nothing moving).
 - **Small icebergs (1 to 10 km2) keep pace: 1.01 [0.99, 1.03]**, 31 tracks, 24 groups, seasons 2019, 2020, 2025, ice about 9 km away in the same images. Control 0.00 [-0.16, 0.16]. All south-western seasons 0.97 [0.93, 1.00]. They move with the ice (slope near 1) or sit still (near 0, five or six groups in 2018), rarely in between.
@@ -2524,3 +2534,469 @@ Free starts at 500-2,000 m of water. Rules in PREREG. Tests 2-5 were each sugges
 - **Leftover turning of real 30-day moves against the forecasts:** +0.1, -0.8, +0.3 and -1.8 degrees in four windows, all intervals include 0. Turning the forecasts by the angle found in the other windows gains nothing (+0.02% [-0.01, +0.06]).
 - **What already covers it:** the drift map is learned from real drift; the 2x2 friction and ice matrices allow sideways motion. The fitted turning in the friction is small (0.02-0.03 per day against 0.4 along).
 - **Limit:** this says a Coriolis term would not improve these forecasts, not that the force is unimportant. SFI warns that such a rotation rate is under-estimated without its gyroscopic step.
+
+## Where is the error of the final blind model? (2026-12-26, paper/v3/error_where.py, descriptive, moving starts 2020-2026)
+- **Most of the score is the spread the model itself expects:** 91% at 30 days, 88% at 90. The excess (score minus what it would be if icebergs moved exactly as the model says) is 9% [2, 16] and 12% [2, 20]. The expected part is not a physical limit: new information, such as the ice of the forecast days, can lower it.
+- **The excess sits in two places.** North of 60S: 7% of starts, 52% of the excess at 30 d (score/expected 1.43 [1.28, 1.55]), 53% at 90 d. Autumn (Mar-May) south of 60S: 27% / 26% of starts, 44% / 63% of the excess; clear at 90 d (+33 km per start [8, 63]), not at 30 d. All other starts together: about none (score/expected 1.01 and 0.96).
+- **The north is only 5 families,** and at 90 d A23 holds most of it. There real icebergs cover 0.57 of the simulated distance (0.81 at 30 d).
+- **Autumn south:** real icebergs go 1.12 times as far as simulated at 90 d, 29 km further along the forecast; B15, D27, A82 and B09 lead.
+- **How far, not which way:** 66% of the squared miss lies along the forecast at 30 d, 78% at 90 d. The worst 10% of starts hold 62-65% of the squared miss; 8 of 70 families hold half of it at 30 d, 6 of 66 at 90 d.
+
+## Is the autumn setting too weak? Not shown, no refit (2026-12-26, paper/v3/autumn_check.py)
+Real over simulated distance, moving starts south of 60 S, 90 days. Rule in PREREG: autumn minus other seasons above 0 in all three earlier windows and pooled interval above 0.
+
+| Window (model) | Autumn | Other seasons | Difference | Without B15, D27, A82, B09 |
+|---|---|---|---|---|
+| 2020-26 (blind) | 1.12 | 0.99 | +0.13 [-0.04, +0.34] | +0.04 |
+| 2014-17 (v14) | 1.16 | 0.98 | +0.18 [+0.03, +0.34] | +0.20 |
+| 2011-13 (v14) | 1.14 | 1.28 | -0.15 [-0.40, +0.05] | -0.12 |
+| 1992-99 (v14) | 1.07 | 0.91 | +0.16 [+0.00, +0.29] | +0.16 |
+| Three earlier, pooled | | | +0.06 [-0.05, +0.16] | |
+
+- **Fails:** 2011-13 has the other sign and the pooled interval includes 0. At 30 days pooled +0.05 [-0.03, +0.13].
+- **2020-26 rests on four families:** without them the difference falls from +0.13 to +0.04. The four were picked because they lead there, so this lowers it by construction.
+- **Single autumns differ widely:** 0.78 (2024) to 1.61 (2023) in 2020-26, 0.96 to 1.47 in 2014-17. Few families each (15-24), so chance is not separated from real year-to-year change.
+- **Against the verdict:** autumn itself is above 1 in all four windows (1.07-1.16), and two of three earlier windows show the gap. A small steady shortfall is not ruled out.
+- Limit: v14 is not the blind model.
+
+## Speed by distance from the shelf edge (2026-12-26)
+Mean speed along the contours by distance from the 1,000 m line (50 km bins, 95% family intervals): 1.5 [1.2, 1.7] km/day at 50 km inside, 5.5 [4.8, 6.0] at the line, 5.4 [5.0, 5.8] at 50 km offshore, 3.5 [2.6, 4.2] at 100 km, 1.8 [1.0, 2.6] at 250 km. Net speed across is 0.1 at the line, but its mean size there is 1.4 km/day: icebergs move in and out, and the two cancel. The rule (peak within 50 km of the line) holds. The control test with the seabed from elsewhere was not repeated by distance. Script: paper/v3/fig_straight.py.
+
+## Direction of drift around the shelf edge (2026-12-26, descriptive, paper/v3/fig_mock23.py)
+- 170 pieces of 100 km along the 1,000 m line, moves within 50 km of it, same moves as the speed by distance. No pass rule was written before the run, no control was run.
+- **141 pieces have 3 or more iceberg families; 140 of them have a mean westward drift.** That is 82% of the whole line. 78% of the 141 exceed 3 km/day. Averaging takes moves up to 100 km either side of a piece's centre, so neighbouring pieces overlap.
+- **Limit found:** the line comes from the smoothed 10 km seabed. On the 2.5 km seabed the median depth at the line is about 500 m, and 1,000 m is reached about 20 km further offshore. "Distance from the 1,000 m line" is therefore approximate by about 20 km.
+
+## Icebergs follow the pack ice of the same days, not of the days before or after (2026-12-26, paper/v3/fig_mock_ice.py)
+Same moves, anomalies and ice product as s4_ice.py (dense ice, April-October, ice 100 to 250 km away).
+- **Time shift (rule first, one try): PASS.** Correlation 0.44 [0.39, 0.50] for the same days; 0.11 and 0.08 for ice 10 days earlier and later; 0.03 to 0.07 at 20 and 30 days. Same days minus neighbours 0.33 [0.30, 0.37] and 0.36 [0.33, 0.42]. 5443 moves, 74 families. A common cause acting on the same days (wind) would give the same peak, so this shows timing, not cause.
+- **Direction (descriptive):** when the ice departs by 10 km or more, 54% of iceberg departures lie within 45 degrees of it; ice one year later 30%, chance 25%.
+- **By 30-degree sector (descriptive, no rule):** 0.11 [-0.05, 0.20] at 30 W-0 up to 0.81 [0.70, 0.89] at 180-150 W; 0.66 at 60-30 W; 0.24 to 0.43 from 30 E to 180 E; three sectors have under 100 moves. Not separated from depth or distance of the ice. Control 0.19 at 180-150 W, elsewhere -0.09 to 0.07.
+- **Example picked by length only:** A56, 220 days from 1 April 2014, net 469 km, ice of the same days 507 km, ice one year later 646 km. One case.
+- Limit: all of this uses distant ice, so it says nothing about how much of the nearby ice motion icebergs follow (see "The denser the ice").
+
+2026-12-26, sliding window over ice cover (paper/v3/fig_mock_cover.py, mockup D). Exploratory: no pass rule written, one try, same 427 radar pairs as s1_lock.py, 120 pairs per window, windows overlap. The share of nearby ice motion that icebergs follow stays about 0.5 to 0.6 (ice maps) up to about 94% cover, then rises to about 0.95 at 99%. The wind estimate has the same shape, 0.45 to 0.55 then 0.88. Ranges are wide, so a bend near 94% is a lead, not a result.
+
+2026-12-26, force basis from covariates, no explicit x (scripts/covbasis/). Exploratory: no pass rule written, in-sample 1992-2013 only (89,725 moving positions), no forecast scored. Linear model-free fit. "Info" = SFI's information gain of the full fit, before selection (higher is better, not corrected for the number of terms).
+- First basis (hand-rotated vectors), 32 terms: 3680. Ice shifted by one year (control): 3173 and 3263. Yearly cycle on the slope and coast pushes, 64 terms: 3887.
+- Symmetric basis (rotation-invariant; 90-degree turns only through the Coriolis sign), 31 terms: 3790. Ice shifted by one year: 3245 and 3267. PASTIS keeps 16.
+- Position only (linear friction + global Fourier modes in x, 52 terms): 1110. Symmetric basis + the same modes, 81 terms: 3979.
+- State-dependent diffusion, 7 terms: info 780 constant only, 912 full. PASTIS keeps 1, near coast, ice cover, v⊗v. The fitted tensor can turn negative near the coast in ice, so it is not usable for simulation yet.
+- Bad news: SFI warns that the velocity-smoothing correction is not small (84% on shallow friction, 218% on the quadratic ice drag, 85% on |v|v), so these coefficients are not reliable. With ice x (u - v) in the basis, a separate ice x v term is still kept, so ice drag is not purely relative here.
+- Failed runs: first Fourier attempt used unit_axes (a tuple) as a basis; stopped and rerun with .vectorize(). The rerun uses fewer modes (shortest wavelength about 3,200 km).
+
+## Covariate-only force, first forecast test: FAIL (2026-12-26, covbasis/fit_val.py, score_val.py)
+Trained 1992-2014, scored 2015-2019, rule in PREREG first, one try. PASTIS kept 16 of 31 terms.
+
+| Moving icebergs, energy km | Current model | New, typical ice | New, real ice | Wrong year -1 / -2 |
+|---|---|---|---|---|
+| 30 d (485, 45 families) | 54.4 | 61.6 (+13%) | 58.3 (+7%) | 66.3 / 64.5 |
+| 90 d (594, 46 families) | 122.5 | 154.3 (+26%) | 146.9 (+20%) | 164.5 / 158.7 |
+
+- **It forecasts clearly worse**, although it needs 16 numbers instead of a map. Even perfect knowledge of the ice does not close the gap.
+- **The ice of the year matters in forecasts too:** real ice beats both wrong years at both horizons, every interval below 0.
+- Median misses are close (51 against 49 km, 120 against 118 km), so the loss sits in a part of the icebergs.
+- SFI warns again: smoothing correction 85-161% on five friction and drag terms; gyroscopic step off.
+- Check: the same code and environment reproduce the current model's saved scores exactly.
+
+### Where the covariate model loses its forecasts (2015-2019, looked at after the result)
+- 0-60 E holds 77% of the loss at 30 days and 62% at 90 (7 families; error 83 to 117 km and 202 to 337 km). Along their true direction those bergs went 247 / 641 km, the current model goes 181 / 505, the covariate model 122 / 294. North of 60 S holds 16% / 15% (5 families), also too slow. 60-160 E and Ross/Amundsen: about equal or better.
+- So it is too slow where currents are strong. Check on 1992-2009 only: on the continental slope (400-2500 m), the mean iceberg speed along the depth contours per 30-degree sector follows the GLORYS 0-250 m monthly-climatology current with correlation 0.97 (12 sectors, few families in some), at mostly 1.3-1.9 times its speed. This is a correlation of sector means, not a forecast; day-by-day vector match is 0.66.
+- GLORYS monthly 1993-2013 downloaded to raw/currents_early (same product and depth as raw/currents).
+
+## The missing driver is the ocean current (development, 2010-2014; rule in stopgo/PREREG.md, 2026-12-27)
+Moving icebergs, change of the energy score against the current model, 30 / 90 days. Seven versions, typical (climatological) covariates only, stop settings not re-tuned.
+| Version | 30 d | 90 d |
+|---|---|---|
+| base covariates | +8.3% | +15.3% |
+| + gyroscopic step | +8.3% | +15.6% |
+| + ERA5 wind | +5.0% | +7.8% |
+| + longitude waves | +5.3% | +10.1% |
+| + GLORYS current | -1.7% | -4.1% |
+| + wind + current | -3.5% | -6.1% |
+| all | -4.3% | -7.4% |
+| control: current turned 60 deg | +7.9% | +14.4% |
+| control: current turned 180 deg | +8.6% | +15.5% |
+
+- Current against base: -9.3% [-14.3, -4.5] and -16.9% [-24.2, -8.1]. The turned fields give nothing. HOLDS.
+- No version beats the current model beyond the family intervals on this fold (about +-12 points).
+- Wind: 90-day loss halved, but the interval against base includes 0. Fitted push 0.160 in open water and -0.155 x ice cover: it cancels under full ice. Not shown for forecasts.
+- The gyroscopic step doubles the turning coefficients in shallow water and near the coast and leaves the forecasts unchanged.
+
+## Covariate model with current and wind, 2015-2019: PASS; pooled with the current model: clearly better (2026-12-27)
+Primary version wcl (chosen on 2010-2014 by the written rule), climatological covariates, own start states and stop multipliers. Second try of this model family on these years; the first failed at +13.2% / +26.0%.
+| Forecast, moving icebergs | 30 d | 90 d |
+|---|---|---|
+| wcl alone | -4.6% [-9.5, +1.6] | -3.4% [-9.7, +3.8] |
+| half wcl, half current model | -4.6% [-7.6, -1.3] | -4.9% [-8.8, -1.5] |
+
+- Stop multipliers are now 0.961 and 1.000 (0.537 and 0.803 without the currents): the simulated icebergs stop almost as often as recorded ones without a correction.
+- 0-60 E, the worst place before (77% of the loss), is now +3% at both horizons. Best places: 120-60 W -16% / -18%.
+- wcl contains 24 longitude terms, so it is not free of position; wc, without them, follows.
+- Not blind: 2015-2019 had been used to choose earlier models, and the current was added after seeing where the first version failed on these years.
+
+### Which factors the forecast needs (2010-2014, wc refitted without one factor, change of the error)
+| Removed | 30 d | 90 d | Rule |
+|---|---|---|---|
+| Current | +8.8% [+3.7, +15.3] | +14.8% [+4.7, +23.6] | needed |
+| Sea ice | +2.5% [-0.0, +7.2] | +5.7% [+1.8, +13.6] | needed |
+| Push along slope and coast | +1.4% [+0.4, +2.7] | +2.9% [+0.8, +5.0] | needed |
+| All depth and coast terms | +2.2% [+0.7, +4.5] | +2.6% [-0.3, +6.8] | unclear |
+| Wind | +1.8% [+0.6, +2.6] | +2.1% [-1.1, +3.8] | unclear |
+| Coriolis (turning) terms | +2.8% [+1.1, +4.9] | +5.5% [+0.5, +10.3] | needed |
+
+### The weather of the actual year matters (2010-2014, wc, rule in PREREG): HOLDS
+Same fitted force, current always the climatology. Not a forecast: it uses ice and wind that would not be known.
+| Ice and wind | 30 d against current model | 90 d |
+|---|---|---|
+| Actual days | -13.9% [-25.9, -4.2] | -14.0% [-31.1, -1.1] |
+| Typical | -3.5% [-13.5, +5.3] | -6.1% [-21.9, +5.3] |
+| 1 year earlier | +2.1% | -0.8% |
+| 2 years earlier | +2.5% | -2.8% |
+
+- Wrong years against the actual days: +18.6 / +19.1% at 30 d, +15.3 / +13.1% at 90 d, all intervals above 0. Ice and wind were shifted together, so this does not separate them.
+
+### Simulate and refit, wc force (trained to 2009, 2 simulated copies): MIXED
+Tracks simulated from the 18 kept terms, restarted from the recorded position every 100 days, 2.6 km position noise, then refitted with all 43 terms. Rule in PREREG. An earlier version without restarts ran off the grid and was thrown away; a second stopped on a check. Neither gave a result.
+- Mean of the 2 copies, all-terms fit: 4 of 18 recovered (0.8-1.2 of truth): both ice-drag terms, the shallow depth-slope push and wind. 10 in between. 4 MISLEADING (below 0.5): friction in open water, its turning part, the turning part of shallow friction and one ice-slope term.
+- The current terms come back at 0.45-0.77 of the truth in the all-terms fit, 0.61-0.96 after PASTIS.
+- PASTIS keeps 16 of 18 true terms in both copies; false terms kept: 1 and 0.
+- D comes back at 14.2-15.6 against 16.4-16.6.
+- Reading: which terms matter is trustworthy, most sizes are not. Do not quote the fitted friction or turning coefficients as physical values.
+
+### Is it the ice or the wind of the actual year? (2010-2014, wc, rule in PREREG): ICE CARRIES ALMOST ALL
+| Actual | 30 d against typical | 90 d |
+|---|---|---|
+| Ice only | -10.2% [-15.5, -7.0] | -8.5% [-12.9, -5.0] |
+| Wind only | -1.9% [-2.9, -1.3] | -0.9% [-2.2, -0.2] |
+| Both | -10.9% [-16.2, -7.5] | -8.4% [-12.7, -5.0] |
+
+- Both carry a share by the rule, wind a very small one. Wind that pushes the ice, which then pushes the berg, counts as ice here.
+- Not forecasts: actual ice is not known ahead.
+
+### Can a forecast start from today's ice? (2010-2014, wc, rule in PREREG): NO
+- How long unusual ice lasts at the icebergs (training years, 8,788 berg x 10-day blocks): cover correlation 0.76 / 0.55 / 0.41 / 0.32 for days 1-10 / 11-20 / 21-30 / 31-40; motion only 0.21 / 0.14 / 0.08 / 0.06. A year later about 0.
+- Forecast = typical ice + last known anomaly, fading at that rate: +0.3% [-0.1, +1.0] at 30 d, +0.2% [-0.2, +0.9] at 90 d against typical. Wrong-year control +0.1 / +0.3%.
+- Reading: the gain from the actual ice comes from its motion on the days of the forecast, which is not known from the ice at launch.
+
+### Would a weather forecast help, or past years as scenarios? (2010-2014, wc, rules in PREREG)
+| Ice (against typical) | 30 d | 90 d | Verdict |
+|---|---|---|---|
+| Actual for days 0-9, then typical | -3.6% [-5.6, -2.6] | -1.0% [-1.7, -0.5] | Worth building (best case) |
+| Each path one past year's ice and wind | -0.3% [-0.7, +0.1] | -0.8% [-1.8, +0.1] | Not useful |
+| Same, half a year out of season | +6.6% [+3.9, +12.1] | +11.9% [+4.9, +24.4] | Control, worse |
+
+- First10 is not a forecast: observed ice, and its 10-day means blur in some days past day 10.
+- The right season matters; the spread between years does not improve the forecast.
+
+### The version without any position terms on 2015-2019, and is the pool only blending? (rules in PREREG)
+| 2015-2019, against current model | 30 d | 90 d |
+|---|---|---|
+| wc alone (43 terms offered, 18 kept, no position) | -2.6% [-7.7, +2.7] | -0.6% [-7.4, +5.9] |
+| wc, current turned 180 degrees | +9.6% [+3.0, +16.4] | +18.7% [+8.1, +25.9] |
+| Pool wc + current model | -3.6% [-6.6, -0.7] | -3.5% [-7.6, -0.3] |
+| Control pool, turned current | +0.4% [-2.4, +3.2] | +3.0% [-2.1, +6.0] |
+
+- wc is level with the 2,284-term map without knowing where it is. Not clearly better alone.
+- Current confirmed in the second period: turned against right +12.5% [+8.1, +16.6] / +19.4% [+11.5, +23.5].
+- The pool gain needs the right physics; mixing in a wrong model gives nothing.
+- Weak spot: 0 to 60 E, +8% / +13% (6-7 families). Best: 120 to 60 W, -15% / -17%.
+
+### Ice of the actual year, second period (2015-2019, wc, rule in PREREG): REPLICATED
+- Actual ice against typical: -5.5% [-8.0, -3.9] at 30 d, -5.7% [-8.6, -3.4] at 90 d. Ice and wind one year off: +7.2% [+4.1, +11.1] / +8.1% [+4.6, +11.5]. About half the size of 2010-2014 at 30 d. Not a forecast.
+- Terms are stable: training to 2009 and to 2014 keeps the same 18 of 43 terms, with similar sizes (largest change about 30%, the turned wind term). The second training period contains the first, so this is not an independent check.
+- Figure: out/forces/cov/fig/versions.png (scripts/covbasis/fig_versions.py).
+
+### Median and average miss in km, as in the dashboard table (wc and wcl, typical conditions, against the current model): NOTHING CLEAR
+- Miss = distance from the geometric median of the cloud, as in stopgo/table_v8.py. Moving = the dashboard's rule (gpast). No pass rule; descriptive. Script: scripts/covbasis/table_dash.py.
+- wc, moving, median: 30 d 43.8 -> 45.3 (+3%, 2015-19), 59.4 -> 62.3 (+5%, 2010-14); 90 d 104.2 -> 111.3 (+7%), 144.3 -> 148.7 (+3%). Worse in all four, none clear.
+- wc, moving, average: 30 d 69.7 -> 68.6 (-2%), 84.0 -> 81.7 (-3%); 90 d 156.8 -> 158.5 (+1%), 201.1 -> 193.8 (-4%). None clear.
+- wcl, moving, median: +2%, -1%, +1%, +1%; average: -3%, -4%, -2%, -6% (same order). None clear.
+- Stuck: all medians within 0.2 km, none clear.
+- So the energy-score gain of wc does not show up as a smaller typical miss.
+
+### New SFI against boosted trees and stays put, moving bergs, same starts (table_trees.py, 2026-12-27; descriptive, no pass rule)
+Trees: blind/trees.py with its saved settings (chosen on these same two periods), refitted up to 2014 / 2009. Only starts matched to the trees' tracks (439, 473, 537, 498; 45, 29, 46, 29 families). Miss from the geometric median, km. "Both" = half of each cloud.
+| | stays put | trees | wc | both | current model | wcl |
+|---|---|---|---|---|---|---|
+| 30 d 2015-19 median (average) | 55 (100) | 51 (68) | 47 (65) | 46 (64) | 46 (66) | 46 (64) |
+| 30 d 2010-14 | 100 (133) | 67 (91) | 69 (86) | 65 (85) | 65 (89) | 67 (86) |
+| 90 d 2015-19 | 139 (263) | 120 (170) | 117 (160) | 111 (158) | 110 (158) | 112 (155) |
+| 90 d 2010-14 | 298 (349) | 175 (233) | 161 (198) | 154 (207) | 158 (209) | 156 (196) |
+- wc - trees, median: -3.6 [-9.7, +1.4], +1.5 [-8.4, +5.6], -2.5 [-16.5, +8.6], -14.6 [-42.5, +2.1]: none clear. Average: -2.8 [-5.7, -0.7], -4.7 [-12.4, +0.7], -10.3 [-19.0, +3.6], -35.4 [-64.1, -7.2]: clear in two of four.
+- Both - trees, median: -5.0 [-8.2, -0.9], -2.6 [-7.0, +2.2], -8.9 [-17.4, -1.7], -21.0 [-37.3, -10.5]: clear in three of four; average clear in all four. Both against wc alone: interval not computed.
+- wc against stays put, median: clear only in 2010-14. The current model still has a lower median than wc in all four.
+
+## Force map updated with the covariate model: weak spots and closeness (2026-12-27)
+
+Script: `scripts/covbasis/dash_new.py`. Model wc (no position terms), moving bergs, 2010-14 and 2015-19 pooled. Descriptive, no pass rule; both periods had been seen.
+
+- Within 200 km after 90 days (1,035 shared starts): stays put 48%, trees 64%, wc 67%. wc - trees [-0.1, +5.8] points: not clear. Up to about 50 km "stays put" does as well.
+- 90-day median on those starts: stays put 211, trees 144, wc 134 km. wc - trees [-21.7, +3.3]: not clear.
+- The 90% areas hold 86% (30 d) and 84% (90 d): a little too small.
+- Forecasts fall short on average: 10.6 km at 30 d, 26.9 km at 90 d.
+- Largest misses north of 60S: median 163 km at 30 d against 52 overall. Real moves there are about twice as long.
+- Least gain over "stays put": Amundsen-Bellingshausen, in both periods.
+- Not redone for wc: where the shortfall comes from. The browser simulator still runs the previous equation.
+
+## Mean drift map from the covariate model (2026-12-27)
+
+Force balance of fit J_wc (18 terms, no position terms, fitted to 2014) with typical current, wind and ice, mean of 12 months, against the observed mean 10-day drift up to 2014 on 10,898 cells with at least 3 families. In-sample, no control run. A stable balance was found in every cell and month.
+
+| | Covariate model | Previous model (fitted to 2019) |
+|---|---|---|
+| Vector correlation | 0.824 | 0.842 |
+| Within 30 degrees | 76% | 76% |
+| Mean speed, observed 4.92 km/day | 5.29 | 3.85 |
+
+West of the Antarctic Peninsula in deep water the covariate model goes north, as the two tracked families did; the previous model did not. Script: paper/v3/fig2_map.py model new.
+
+## The covariate model on 2020 - April 2026: fails, and so does its current control (2026-12-27, covbasis/test2020.sh, score_2020.py)
+Trained to 2019 (22 of 43 terms kept), typical ice, wind and current, stop multipliers 0.485, 0.694 from 2000-2009. Scored once. Second model tested on these years, so a reused test. Rule in PREREG.
+
+| Moving bergs | Stays put | Analogues | Trees | Map model | Covariate model | Current turned 180 | Half map, half covariate |
+|---|---|---|---|---|---|---|---|
+| 30 d median, km | 79.8 | 55.3 | 55.1 | 57.1 | 55.0 | 55.5 | 55.1 |
+| 30 d average, km | 105.4 | 76.3 | 74.4 | 74.8 | 73.5 | 74.9 | 72.3 |
+| 30 d energy, km | 105.4 | 55.7 | 54.4 | 54.1 | 53.5 | 54.5 | 52.3 |
+| 90 d median, km | 222.5 | 137.1 | 132.8 | 125.8 | 132.2 | 134.0 | 121.9 |
+| 90 d average, km | 265.8 | 176.3 | 171.2 | 172.7 | 171.9 | 169.4 | 168.2 |
+| 90 d energy, km | 265.8 | 127.7 | 123.6 | 124.0 | 122.6 | 120.8 | 119.5 |
+
+638 starts, 50 families at 30 d; 517, 48 at 90 d.
+- **Rule FAILS:** against analogues -4.0% [-9.7, +1.1] and -4.0% [-14.9, +6.4].
+- **Current control FAILS:** the wrong current is not clearly worse (+2.0% [-2.0, +6.2]) at 30 d and slightly better at 90 d (-1.5% [-7.1, +5.2]). "The ocean current matters most" is therefore not confirmed on new years. The control is refitted, so other terms can take over part of the current's work; not tested whether they do. In the fit to 2019 the real current does carry more information (4,610 against 4,285).
+- Against trees: -1.8% [-6.7, +3.8], -0.8% [-9.4, +7.1]: level. Against the map model: -1.2%, -1.1%, level (BETTER by the point rule, not clear).
+- Half map, half covariate (secondary, not the rule): clearly below the map model (-3.4% [-5.2, -1.8], -3.6% [-5.8, -1.1]); below analogues clearly at 30 d (-6.1% [-11.4, -1.3]), not at 90 d (-6.4% [-17.5, +5.0]).
+- Stuck bergs: 90 d energy 16.9 against 16.3 for the map model and 15.8 for staying put, neither clear.
+
+Two mistakes found while preparing this test:
+- Typical ice and wind stood still after 31 Dec 2020, the end of the files. Fixed before the run (load_fields, late dates folded back by whole years).
+- confirm.sh measured the stop multipliers for 2015-19 on 2015-19 itself. All 2015-19 scores of wc, wcl, wc180 and their mixes in this log are suspect until the rerun (tags wcx, wclx, wc180x) replaces them. 2010-14 and 2020-26 are not affected.
+
+### 2026-12-27: more numbers from the 2020-2026 run of wc (same single run, description only)
+- **Limit** (covbasis, paper/v3/limit_wc.py; % of the no-motion score removed, against the limit if icebergs moved exactly as the model says). 30 d: all 49.3 vs 54.7 (gap 5.5 [-0.3, 11.6]), south of 60 S 52.0 vs 54.4 (2.3 [-1.5, 7.4]), north 19.7 vs 57.0 (44 starts, 4 families). 90 d: all 53.9 vs 62.6 (8.7 [1.7, 16.6]), south 58.1 vs 62.5 (4.4 [-0.2, 9.9]), north -3.4 vs 63.2 (32 starts, 4 families): no better than no motion there.
+- **Families new since 2020** (final_wc.csv), wc minus other, 30 / 90 d: analogues -3.1 [-6.0, -0.1] / -7.6 [-22.2, 8.2] km; trees -0.6 / -6.2, not clear; current reversed -3.4 [-5.7, -1.3] / -3.7 [-10.4, 2.4]. One clear current result among several comparisons.
+- **A23a alone** (covbasis/a23a.py): without it wc minus analogues is -3.0 km at 30 d (79 of 638 starts are A23a) and -10.6 at 90 d (69 of 517), against -2.2 and -5.1 with it.
+- **D32**: 6 of 8 90-day areas hold the real position; misses 156, 36, 67, 68, 70, 17, 342, 338 km.
+- **Mean drift map from the fit to 2019** (in-sample, no wrong-place control): vector correlation 0.81, 74% within 30 degrees, 5.1 against 4.7 km/day observed.
+- **Simulate and refit, both sets** (figs1_wc.py): averaged over the two sets, 4 of 18 sizes within 20%; in both sets separately only 1 (wind). Open-water friction returns at 0.68 and -0.02 of its true value.
+
+### What the "current turned 180 degrees" control really is (2026-12-27)
+The control reads the current field 180 degrees of longitude away and turns the vectors with it. It is a current from the wrong place, NOT a reversed current; "reversed" in the notes above and in PREREG is a wrong word. At 12,573 iceberg positions (every 10th day, 1992-2019) the two currents have a vector correlation of 0.09 and point into the same half-plane in 53% of cases, with mean speeds of 2.7 and 3.1 km/day. So the control carries almost none of the local current, and its result on 2020-26 stands as reported: the local current is not confirmed there.
+
+### Corrected 2015-2019 scores (2026-12-27, score_fix.py, tags wcx and wc180x)
+Stop multipliers now measured on 2000-2009 (0.531 / 0.806). Moving icebergs, same starts as before, 30 d (439 starts, 45 families) / 90 d (537, 46). These replace the suspect 2015-19 scores of wc and wc180.
+- Median miss, km: stays put 55.2 / 139.2, trees 50.8 / 119.8, new model 47.0 / 119.4. Average miss: 100.1 / 262.9, 68.2 / 170.2, 65.5 / 161.1. Energy score: 100.1 / 262.9, 49.8 / 123.1, 48.5 / 116.9.
+- Effect of the mistake: energy +0.2 [0.0, 0.3] / +0.7 [-0.5, 2.3] km worse once corrected; median -0.2 / +2.2 km, not clear.
+- New model minus trees: average -2.7 [-5.6, -0.6] / -9.1 [-18.1, 5.6]; median -3.7 [-9.1, 1.5] / -0.4 [-13.5, 13.5]. Only the 30-day average is clear.
+- New model minus the model with the current from the wrong place: average -5.3 [-8.7, -2.5] / -22.8 [-29.7, -12.1], energy -4.6 [-6.9, -2.6] / -21.0 [-27.3, -11.1], clear; median +0.8 / +1.2, not clear. So the current control passes on 2015-19 (scores and averages) and fails on 2020-26.
+- Not redone: the version with longitude terms (wcl) and the mixes. That run was stopped when the computer ran low on memory. Their 2015-19 scores stay suspect.
+
+### How often is the linear state-dependent D not positive? (2026-12-27, covbasis/diff_check.py)
+Linear fit of the 7-term D on 1992-2014, 87,772 points, 211 tracks. In-sample, no pass rule; unit km2/day3.
+- Smallest eigenvalue at or below zero at 4.97% of points (4,358; both eigenvalues at 1,974), in 83 of 211 tracks. With the terms PASTIS keeps: 4.40%, 82 tracks. Lowest value -12.5.
+- Where: partial ice (cover 0.15-0.8) 9.8%, ice above 0.8 2.2%, open water 0.2%. Bergs slower than 1 km/day 7.8%, faster than 15 km/day 2.6%. Median distance to the coast 44 km at these points, 128 km overall.
+- Size of D (mean of the two eigenvalues): median 13, 5-95% range 1.2 to 52, about 44 times. Medians: open water 31, partial ice 9, full ice 12; below 1 km/day 7, above 15 km/day 52. Ratio of the eigenvalues where D is positive: median 1.3, 95th percentile 8.5.
+- Reading: a minority of points, but concentrated in ice near the coast. A constant D (18) misses a large variation.
+
+### infer() on 47 long tracks, first fit: constant D (2026-12-27, covbasis/infer_cmp.py real const; rule in PREREG.md)
+47 gap-free 200-day tracks up to 2014, 9,400 positions, one dataset each, the 18 kept terms. Rest of the comparison (PSF for D, simulated twins) still running.
+- NOT CONVERGED: the optimizer settled at 8 substeps a day, but the result changes with the substeps (decrement 13539 / 280 / 18956 at 4 / 8 / 16). Coefficients are not to be used. 85 min.
+- It gives |v|v = +0.0140 +- 0.0003: a push that grows with speed. Together with friction -0.69 per day, damping in open water vanishes near 50 km/day and faster bergs run away. The full linear fit has -0.0032.
+- Other values: position noise about 2.4 km, D about 17.5 km2/day3, open-water friction -0.69 (linear on the same tracks -0.32).
+- Raw data: 17 of 9,353 daily steps exceed 50 km. Some are tracking jumps: A34a goes 83 km out and 85 km back (days 10130-10131), C08 jumps 62 km while otherwise not moving (day 10292). Suspected cause of the runaway term, not tested. The simulated twins have no jumps, so they separate the two.
+- Implementation: fields enter as daily Taylor coefficients (rms error 1.2% median, 3.4% worst term), because spline reads ran out of memory.
+- Check of the 17 steps over 50 km (post hoc): 4 belong to out-and-back moves (A34a days 10130-10131, back within 3 km; C18b 10455, back within 12 km; C19c 10335, only partly back), 3 are leaps with no movement the day before or after (C08 10292, C19c 10302 and 10305: a position that froze and then caught up fits, so C08 may have really drifted that far over several days), 10 continue in the same direction (4 of them A38c, open water, 172-230 km in 7 days). No other source has a position within a day of any of them, so none is confirmed or refuted independently. Speed alone does not separate errors from drift.
+
+### All 348 tracks scanned for position errors (2026-12-27, scripts/raw_sources.py, scripts/track_errors.py; rules in PREREG.md)
+314,606 measured positions. BYU marks filled-in days and build_dataset.py already drops them: every position we use is flagged as measured.
+| Type | Cases | Positions | Verdict by the rule |
+|---|---|---|---|
+| COPY A43a = A34a | 1 track | 1,556 | Error |
+| SPEED, over 131 km/day | 19 steps, 14 tracks | side unknown | Error |
+| SPIKE, out and back | 475, 124 tracks | 1,858 | SUSPECT |
+| LEAP, 3+ identical days then 15+ km | 2,081, 204 tracks | 15,648 (11,936 moving, 7.7% of moving) | SUSPECT |
+| MOVE, lone 30+ km step | 49 | 42 | SUSPECT |
+| LAND | 31 tracks | 2,254 | Not judged: mostly 77S 49W by the Filchner-Ronne front, 10 km map |
+- **The second-source check could not decide.** OSCAT positions are copies of ASCAT (99.9% identical), so they check nothing. NIC sits a median 13 km from ours for moving bergs, 99 km at the 90% point: spikes confirmed 52% [42, 63] (n = 114), control 48% [42, 53]; leaps 65% [54, 71] on the last frozen day (n = 168), placebo 46% [37, 53]. Post hoc: spikes in otherwise quiet tracks 7 of 10.
+- **The scan misses many spikes.** Planted spikes found: 15 km 18 / 12 / 5% (1 / 3 / 7 days), 30 km 57 / 44 / 17%, 60 km 78 / 60 / 42%. The return test does not allow for drift during the spike.
+- **Hole in build_dataset.py:** after a move over 100 km/day only the landing day is dropped, the following days stay. D21a sits at one point, is 460 km away from 27 June to 9 July 2017, then returns to exactly the old point. All 19 SPEED steps are such leftovers, 2013-2025.
+- Leaps are concentrated in 2000-09 (1,118) and 2015-24 (852); 2010-14 has 38. Spread over the frozen days, 94% imply under 20 km/day, so a late update fits, but a real wait and rush is not excluded.
+- Nothing deleted, no fit or forecast redone.
+- In the 47 tracks of the infer() comparison: 810 LEAP and 13 SPIKE positions of 9,400 (8.8%), in 28 tracks.
+
+### Blind radar check of the SPIKE and LEAP suspects (2026-12-27, scripts/radar_suspects.py, radar_suspects_score.py, stopgo/radar_labels3.json; rule in PREREG.md): both stay SUSPECT
+90 cases, ASCAT, late 2014 on, Sentinel-1 image of the same day, two numbered rings, judged by eye by Claude before the key was read.
+| Group | Cases | Undecided | Recorded position wrong | 95% |
+|---|---|---|---|---|
+| SPIKE | 30 | 10 | 13 of 20, 65% | [45, 84] |
+| steady control | 15 | 2 | 0 of 13 | |
+| LEAP | 30 | 16 | 7 of 14, 50% | [27, 75] |
+| frozen control | 15 | 4 | 1 of 11, 9% | [0, 20] |
+- The rule needed 70% wrong, so neither type is an ERROR. Both are far above their controls: the flags do point at trouble, but deleting every flagged position would also delete right ones.
+- In 7 of 20 decided spikes the iceberg was at the spike. Then the fixes around it may be the wrong ones, or it really went out and back; not tested. Example: B15aa, May 2017, where the earlier position lies on the ice shelf and the berg is at the "spike".
+- Undecided cases are mostly bergs so large that both rings lie on them (then 15 km is not an error of place), or no berg recognised. More undecided among leaps (16 of 30) than controls.
+- Limits: one judge; reference images older than 12 days (only possible for LEAP and frozen controls) make the blinding partial there; without them LEAP is 4 of 9. Nothing holds for 1999-2009 (QuikSCAT), where most leaps are.
+- Nothing deleted, no fit redone.
+
+### infer() with state-dependent D as a PSF, same 47 real tracks (2026-12-27, infer_cmp.py real psf): NOT converged
+- Stopped after 20 iterations, converged False, 2 substeps, 108 min. Coefficients and the D variation it gives are not usable.
+- Same two oddities as the constant-D fit, which did not converge either: open-water friction -0.69 (linear -0.32) and |v|v positive (+0.0079, constant D +0.0140, linear -0.0027). So letting D vary did not remove them.
+- Position noise about 2.2 km (constant D 2.4 km).
+
+## Edge against edge: do icebergs follow their own stretch of the shelf edge? (2026-12-27, paper/v3/fig2_edge.py)
+Designed after seeing the data, no pass rule written, one version of the test. In-sample, all years.
+- **Why:** the old control (same moves, seabed at eight other longitudes) mostly read places that are not on the edge. Only 3% of its pairs were in water 1,000-2,000 m deep. The paper's "within about 30 degrees" was also wrong: the bins reach 37.5 degrees (78% against 38%). Within exactly 30 degrees the old test gives 73% against 32% (5,176 moves, 85 families).
+- **New test:** the same 10-day moves at 1,000-2,000 m depth, kept only where the other longitude is also 1,000-2,000 m deep. Within 30 degrees of west along the contour: **own edge 78% [74, 82], edge elsewhere 37% [31, 44], gap 41 points [35, 48]** (1,095 moves, 1,132 pairs, 58 families; family bootstrap).
+- **By region (own / elsewhere, gap):** Weddell 60 W-0: 85 / 36 [41, 59]; 0-80 E: 74 / 41 [27, 41]; 80-160 E: 77 / 41 [29, 41]; 160 E-60 W: 80 / 19 [43, 72], 18 families.
+- **Limit:** only about a fifth of the moves can be tested this way. It shows that the local direction of the edge matters, not why (current, ice or wind along the edge are not separated).
+
+## Do icebergs turn when the shelf edge turns? (2026-12-27, paper/v3/fig2_eight.py, option 1)
+Rule in PREREG.md before the run, one version, one try. In-sample, all years; the related own-edge test (fig2_edge.py) had been seen.
+- **FOLLOW (passes the rule).** Slope of iceberg direction on edge direction, both measured from due west: **0.89 [0.83, 0.93]** (0 = only go west, 1 = follow the edge; 133 pieces of 100 km, 97 families, family bootstrap). Control, edge direction from elsewhere on the line: mean -0.04, range -0.45 to 0.49.
+- Icebergs are within 20 degrees of the edge direction in 86% of pieces, of due west in 49%. Correlation 0.77. Two of the 133 pieces have icebergs heading more than 90 degrees from west.
+- **Where it fails:** at the sharpest busy bend (33 E) most tracks cut across the shallow ridge instead of following the 1,000 m line around it (seen on the map, not measured).
+- **Limit:** neighbouring pieces share moves. The edge is roughly parallel to the coast, so this does not separate edge from coast, nor current from ice or wind.
+- Descriptive, no rule: 90 days after a start within 50 km of the edge, icebergs moving before the start are within 50 km of their starting distance in 75% of 1,113 cases (76 families), and 90% are further west. Of 30-day moves of 15 km or more within 100 km of the edge, 93% go west (1,633 moves, 95 families).
+- Iceberg against GLORYS current, 1992-2009, rerun: correlation 0.96 over the 10 sectors with at least 5 families.
+
+## Ice around icebergs that leave the edge and icebergs that stay (2026-12-27, paper/v3/fig2_leave.py)
+Descriptive, no pass rule, made for figure options; same starts as slope_strict.py (3,022 starts with ice data, 137 leave, 47 families leaving). Ice and iceberg over the same 30 days, so this is not a forecast.
+- **Mean over 30 days, offshore:** leavers move 89 km, the ice at their position 82 km. Stayers move -6 km, their ice 19 km. That leavers move offshore is by definition; the ice is the finding.
+- **Control, same place and dates in other years:** ice offshore around leavers 2.89 km/day in the real year, 1.94 in other years, difference +0.95 [0.60, 1.27] (family bootstrap). Stayers 0.72 against 0.84. So about two thirds of the leavers' offshore ice motion is normal for the place and season, and one third is special to that year.
+- **Where:** 61% of departure starts are at 60 W-0. Share leaving there 9.5%, elsewhere 2.5%.
+- **Failed as an illustration:** C19C and B15B (2004) looked like a clean pair, but B15B also drifted about 60 km offshore within weeks and C19C came back. Of 17 icebergs that passed D32's exit, only D32 left within 30 days, and two that stayed had faster offshore ice (3.2 and 4.8 against 2.9 km/day).
+
+## Tuned stop factors barely change the forecast of moving icebergs (2026-12-27, covbasis/stopfactor.sh, score_stopfactor.py)
+Rule in PREREG.md first, one try. Model wc fitted to 2009, forecasts 2010-2014 (years already used to choose the terms), same starts and random draws. Check passed: the rerun gives exactly the saved scores.
+
+| Energy score, km | Factors 0.485, 0.694 | Factors 1 (measured rates) | Change |
+|---|---|---|---|
+| Moving, 30 d (n 472) | 62.2 | 62.2 | +0.1% [-0.4, 0.3] |
+| Moving, 90 d (n 500) | 143.3 | 144.4 | +0.7% [-1.3, 1.6] |
+| Stuck, 30 d (n 614) | 8.4 | 8.2 | -1.7% [-2.8, -0.9] |
+| Stuck, 90 d (n 643) | 23.9 | 22.3 | -6.6% [-10.3, -3.8] |
+
+- **By the rule: NO CLEAR EFFECT** on moving icebergs.
+- **Bad news (description only):** for stuck icebergs the tuned factors make the forecast worse, clearly at both horizons. Cause not tested. The factors stay as they are, as the rule says.
+- The factors come from the fit to 2019, so this measures sensitivity, not skill. 29 families.
+
+## Do findings of six iceberg papers hold in our tracks? (2026-12-27, paper/v3/lit_tests.py)
+Rules in PREREG.md before the run, one version, one try each, in-sample, 10-day moves to 2020 (C, D, S: daily tracks). A first run stopped at a sign check (west and east swapped) before any season result was printed; fixed, then rerun. Family bootstrap.
+- **A1, Aoki 2003, ice at 30 W-70 E: ICE HOLDS THERE, but weaker.** Correlation 0.28 [0.19, 0.38] (850 moves, 17 families), next-year ice 0.07, gap 0.22 [0.12, 0.32]; elsewhere 0.48. At 30 W-0 nothing is seen: 0.12 [-0.04, 0.22] (236 moves).
+- **A2, season there: NOT EXPLAINED BY ICE.** Westward speed along the contours, April-July minus September-November, same 200 km cells, km/day: iceberg 4.3 [3.0, 6.0], ice 2.0 [1.3, 2.8], iceberg minus ice 2.3 [0.8, 3.9] (1,397 moves, 20 families). Elsewhere: 0.5 [-0.1, 1.0], 0.8, -0.2 [-0.7, 0.1].
+- **Exploratory, added after seeing A2:** the GLORYS mean current (0-250 m) has the season there too, 2.4 [2.0, 2.5], elsewhere 0.4 [0.2, 0.6]. By month the iceberg peaks in April (11.7), the current in May (7.1). Both are fastest at 10 W-10 E (11.2 and 7.3) and slower at 50-70 E (4.9 and 3.9). Agreement in timing and place, not proof of cause; no control run.
+- **M, Marson 2024: wind NOT SUPPORTED, edge UNDECIDED.** Cover of 95% or more: change of slope in strong wind -0.04 [-0.13, 0.06]; near the ice edge +0.35 [-0.56, 0.69], only 40 of 2,786 moves. Water over 3000 m +0.31 [0.25, 0.37].
+- **T, Turnbull 2010: PUSH NOT SEEN.** The pressure gradient adds +0.0003 [-0.0008, 0.0018] to the held-out explained variance (0.145 with ice and wind); rule was 0.01. Its coefficient points away from low pressure. Pressure and wind are tied (0.92), so a push is not excluded, and trapping near Ross Island was not tested.
+- **C, MacAyeal 2008: NOT SHOWN.** With another tracked iceberg within 50 km, stuck 30 days later 1.23 [1.04, 1.41] times as often in the same 100 km cells; with neighbours of a year later 1.10, earlier 1.11; real over control 1.12 [0.91, 1.30]. Most of the raw gap (29% against 12%) is the place.
+- **D, Dowdeswell & Bamber 2007, description:** of stuck positions in 500-700 m of water, 2% [1, 4] have a seabed under 350 m within 10 km (moving 4%), and 34% [23, 48] within 25 km (moving 26%). So nearby shallow ground on the map does not explain most of these stops. Not separated: thicker icebergs, unmapped shoals, stops without grounding.
+- **S, Stuart & Long 2011, description:** net westward 79% of 176 icebergs south of 63 S with a net move of 200 km or more, 64% over whole tracks (they turn east further north). Not their measure, so not a contradiction of 90%. 111 of 133 icebergs seen north of 63 S first appear there at 60-30 W.
+- **Limits of M, T and C, added after reading the papers in full (Turnbull: abstract only).** None is a like-for-like test. M: Marson's tracks are three icebergs of 270-700 m, daily, in Baffin Bay; wind and ice edge are the authors' suggested reasons, not tested there. T: Turnbull's claim is local, a standing pressure pair made by Ross Island. C: MacAyeal's collisions are with the coast, the ice shelf and the grounded C16; C only sees other tracked icebergs.
+
+### infer() on simulated tracks, seed 1, constant D (2026-12-28, infer_cmp.py sim1 const): NOT converged, worse than both linear fits
+| Fit | Median error of the 18 terms | Within 20% | Wrong sign |v|v |
+|---|---|---|---|
+| linear | 20.4% | 9 | no |
+| linear, gyroscopic | 19.6% | 10 | no |
+| infer(), constant D | 32.0% | 3 | yes (+0.0160, truth -0.0032) |
+- Open-water friction -0.67, truth -0.26. The fit stopped after 17 iterations at 2 substeps, 3.5 h, no usable error bars.
+- Same two oddities as on the real tracks, in data without tracking errors. So tracking errors are not needed to explain them; the earlier suspicion (jumps in the real data) is not supported. They may still add to it.
+- Caveat: constant D is a wrong model here (the twin is made with the varying D of the unconverged real psf fit), so sim1 psf is the fairer test; running.
+- By the written rule constant-D infer() can no longer be BETTER (it had to win in all 3 seeds), so its seeds 2 and 3 are not run. The queue was stopped twice for low memory; the first stop lost a partial fit, the second none.
+- Not tested: whether infer() is held at a wrong optimum by its start from zero, or by the |v|v term.
+
+### infer() on simulated tracks, seed 1, state-dependent D as a PSF (2026-12-28, infer_cmp.py sim1 psf): CONVERGED, still worse than linear. infer() fails the BETTER rule
+- Median error of the 18 terms 33.4% (linear 20.4%, gyroscopic 19.6%); within 20%: 5 of 18 (9, 10); within 2 error bars: 14 of 18 (13, 16; 17 expected). 18 min, 4 substeps.
+- Open-water friction -0.557 +- 0.033, truth -0.260: 9 error bars off. |v|v +0.0067 +- 0.0010, truth -0.0032: wrong sign, 10 error bars off. The other 16 terms are within about 3 error bars.
+- Position noise is recovered (6.8 and 6.6 against 6.76 km2), D and its variation roughly.
+- So non-convergence is not the reason for the odd friction. Seeds 2 and 3 are not run: the rule needed a win in all 3.
+- Correction to the entry above: infer() can be started from other values than zero.
+
+### The same infer() fit started from the true force (2026-12-28, infer_cmp.py sim1 psftrue): same wrong answer
+- Converged in 7 iterations to nll 59990.967 and to every coefficient of the fit started from zero. By the written reading: the start is not the cause, the likelihood itself prefers friction -0.557 (truth -0.260) and |v|v +0.0067 (truth -0.0032) on these data.
+- Suspects, not tested yet: the likelihood's small-noise treatment of speed-dependent friction and D when one day's random push (about 6 km/day) and the noise in the day's speed (about 3.7 km/day) are as large as the speed itself; or something in our set-up. Two controls written in PREREG.md.
+
+### What makes infer() get friction wrong: two controls (2026-12-28, infer_cmp.py sim1linear, sim1clean; readings in PREREG.md): not our set-up; |v|v or the varying D
+| Simulation, seed 1 | Fit | Median error | Within 20% | Within 2 bars | Friction (truth 0.260) | |v|v (truth) |
+|---|---|---|---|---|---|---|
+| nothing depends on speed | linear | 24.1% | 8 of 17 | 13 of 18 | 0.260 | -0.0002 (0) |
+| nothing depends on speed | infer(), constant D | 8.2% | 13 of 17 | 17 of 18 | 0.265 +- 0.024 | -0.0011 (0) |
+| full, no position noise | linear | 25.3% | 7 of 18 | 12 of 18 | 0.277 | -0.0029 (-0.0032) |
+| full, no position noise | infer(), PSF, Lambda=0 | 25.1% | 6 of 18 | 15 of 18 | 0.420 +- 0.025 | +0.0012 (-0.0032) |
+| full, 2.6 km noise (earlier) | infer(), PSF | 33.4% | 5 of 18 | 14 of 18 | 0.557 +- 0.033 | +0.0067 (-0.0032) |
+- sim1linear RIGHT: our set-up and simulator are sound, and there infer() is clearly the better fit, position noise included. All infer() fits here converged.
+- sim1clean WRONG (6 error bars on friction, 5 on |v|v): position noise is not needed for the error, but the error is larger with it.
+- So the cause is among what sim1linear leaves out: the |v|v force, or a D that varies with speed, place and ice. Not separated. Speed dependence is the main suspect, because the errors sit in the friction terms.
+- The linear fit gets open-water friction right in all three, but misses shallow friction and part of the ice drag by about 4 error bars in the two controls.
+- One simulated seed each.
+
+### Do short track pieces bias the linear fit? (2026-12-28, covbasis/short_runs.py; rule in PREREG.md): friction no, some shallow-water terms move
+- Fit J data: 94,646 moving positions fall into 3,733 gap-free pieces, median length 9 days; pieces of 30+ days hold 76.8% of the positions, pieces under 10 days 6.9%. 1,667 pieces begin after a stuck day (removed by our 15 km in 30 days rule, which looks ahead in time), 1,933 after a gap, 133 at the start of a segment.
+- Open-water friction: all 0.330 +- 0.031; 30+ day pieces 0.309; 100+ day pieces 0.323; without the first 10 days 0.340; without the last 10 days 0.315.
+- THE RULE'S ERROR BAR FAILED: sqrt(se_subset^2 - se_all^2) is imaginary for several terms (the smaller sample has the smaller bar), so the counts it printed (11, 7, 5, 6 of 18) are inflated and the rule is UNDECIDED. Post hoc, in ordinary bars of the full fit: no term moves by 2 with 30+ day pieces or with either cut of 10 days; with 100+ day pieces four do (shallow current -1.09 to -0.65, shallow depth slope 177 to 232, ice depth-slope turn -41.8 to -52.2, ice drag 0.401 to 0.363).
+- Bridging gaps with uneven dt (possible in infer(), not in the linear fit): 1,851 breaks are only missing days, 1,099 of them a single day. Bridging gaps of one or two missing days (dt up to 3) gives 2,351 pieces and 87.1% of positions in 30+ day pieces. Breaks at stuck days remain.
+- The infer() comparison used 47 gap-free 200-day tracks, so short pieces and gaps cannot explain its friction error.
+- The refit of the 18 kept terms differs from the stored PASTIS coefficients by up to 2.3 bars; not looked into.
+- infer() without any fields (scripts/covbasis/infer_min.py, 20 tracks x 100 days, 5 seeds per cell, all 40 infer() fits converged; truth 0.26 per day). infer() friction without / with 2.6 km noise: linear force, constant D 0.228 / 0.230; |v|v drag, constant D 0.222 / 0.229; linear force, D(v) 0.301 / 0.372; both 0.329 / 0.447. Biased by the written rule: D(v) with noise, and both with and without noise. So the gridded fields are not needed for the error and |v|v alone is harmless; the velocity-dependent D is the ingredient. The linear fit is biased LOW with D(v) (0.205 / 0.202). Limits: two D(v) cells with noise hold 73 and 80 nats, under the 100 asked for.
+- Smallest version (scripts/covbasis/infer_repro.py, force = V only, 2.6 km noise; new seeds after a 3-seed look; all 35 fits converged): D(v) fitted 0.310 +- 0.009 (BIASED, +19%); with the noise fixed at the truth 0.306 +- 0.009 (BIASED); D fitted as a constant 0.275 +- 0.013 (not biased); 80 tracks 0.316 +- 0.004 (BIASED, does not fade with data). Without noise, 3 seeds: 0.272, 0.267, 0.263 at dt 1, 0.5, 0.25. Cause inside infer() not identified. Constant D as a workaround is shown only for this simple force; on the real tracks the constant-D fit did not converge.
+- BUG in our D factor, found 2026-12-28: we passed the D factor in the wrong form, so every infer() fit with a velocity-dependent D (real_psf, sim1_psf, sim1_psftrue, sim1clean_psf, cases C and D of infer_min.py, first run of infer_repro.py) used a wrong D. Those numbers are VOID. Constant-D and linear fits are not affected.
+- Rerun with the right factor, same seeds (infer_repro.py): D(v) fitted 0.333 +- 0.010 (truth 0.26, +28%, BIASED), noise known 0.328 +- 0.010 (BIASED), constant D 0.275 +- 0.013 (not biased), 80 tracks 0.334 +- 0.004 (BIASED). So the bias was not due to our bug.
+- Form of D (infer_kernels.py): true D growing as v v^T, fitted with Gaussian kernels of |v|^2: 0.318 +- 0.008 (BIASED); with an MLP of |v|^2 (18 parameters): 0.342 +- 0.014 (BIASED, 0 of 10 converged); true D levelling off at high speed, kernels: 0.260 +- 0.004 (not biased, 10 of 10 converged). By the written rule the flexible form is not a fix by itself; the bias needs a true D that keeps growing with speed.
+- Small real subset, 12 tracks x 200 days, corrected factor (infer_cmp.py real, rule in PREREG 2026-12-28). Linear: open-water friction 0.340 +- 0.065, |v|v -0.0044 +- 0.003. infer() constant D: CONVERGED, 177 nats, friction 0.846 +- 0.071, |v|v +0.0178 +- 0.0011 (wrong sign), position noise about 2.4 km; both differ from linear by more than 5 combined errors, so they DISAGREE. It passes the written "usable" rule (friction still 0.31 at 30 km/day) but friction reaches zero near 48 km/day. infer() with D from Gaussian kernels of |v|^2: NOT CONVERGED after 255 iterations (40 min), position noise went to 0, D along v 205 at 10 km/day and 1301 at 30: no levelling off, but not readable because the fit did not converge.
+- Same 12 tracks, D quadratic in v (psf): NOT CONVERGED (stopped at 104 iterations, infinite decrement, 32 min). MLP of |v|^2 (psfm): NOT CONVERGED (200 iterations, infinite decrement, 10 min), network weights ran off to the thousands. So 0 of 3 fits with D(v) converge on real tracks; by the written rule none is usable on the 47 tracks.
+- The three failed fits stop in a similar place: position noise goes to about 0 (constant D: 2.4 km), D along v is 1300-1490 km2/day3 at 30 km/day, open-water friction is 1.7-2.1 per day and shallow water removes it (+2.2 to +2.8). Post hoc, coefficients not to be read as physics. Untested guess: frozen positions and jumps in the tracks are being fitted as D(v) instead of position noise.
+
+### Night of 2026-12-28/29: newer SFI, state-dependent noise in the linear route, held positions (rules in PREREG.md, 2026-12-29)
+**1. Newer SFI does not cure the D(v) friction bias.** Main is unchanged since 2026-12-18. A newer development version gives the same numbers as ours on the same simulated tracks (truth 0.26 per day): D(v) 0.333 +- 0.010, noise known 0.328, constant D 0.275, 80 tracks 0.334, kernels 0.318, levelling-off D 0.260; MLP 0.334 (ours 0.342), 0 of 10 converged. By the rule the real tracks were not refitted with it.
+
+**2. Linear route with D(x,v).** Check on simulated tracks (mult_check.py): the "model-free" estimator is usable (30-day distances 50/90%: 125/333 km, truth 133/319; 90-day 270/666, truth 275/611; friction 0.264), "drift-corrected" is not. The D coefficients scatter a lot between seeds (s2 13.0 +- 12.3, truth 14.85).
+- PASTIS keeps 4 of 7 terms in both folds: constant 23.2 / 33.2, near coast -23.1 / -36.8, ice -13.5 / -21.5, v v^T 0.158 / 0.154 (train to 2009 / 2014). Not positive at 0.57% / 4.4% of points.
+- On the five unseen years (diff_heldout.py) the coefficient on the fitted D(x,v) is 1.07 +- 0.29 (2010-14) and 0.67 +- 0.28 (2015-19), 1 = right: DOES NOT CARRY OVER by the rule (needed 0.7 or more and 2.5 se in both). Positive in both, but noisy.
+- FORECASTS ARE WORSE (score_mult.py, 2010-2019, same starts, energy score, moving icebergs, 52-53 families): against the current model +2.0% [+1.3, +2.9] at 30 days, +2.4% [+0.4, +3.7] at 90; against the same D from a wrong state (control) +1.3% [+0.5, +2.4] and +1.0% [-1.1, +2.9]; against plain constant D +1.1% [+0.4, +2.2] and +1.1% [-0.8, +2.9]. The real position is in the 90% area 79% of the time (current model 85% / 84%). Median miss is slightly smaller (57.2 against 58.7 km at 30 days, 139.3 against 142.4 at 90), so the centre is fine and the area is too small.
+- Which part: place terms only +0.8% [+0.2, +1.6] at 30 days against constant D; speed term only +0.2% [-0.2, +0.7]. Post hoc: where D(x,v) narrows the area (near coast, in ice) coverage falls from 88% to 62% at 30 days; where it widens it, coverage rises from 78% to 88%.
+- Stuck icebergs at 90 days: 2.8% better than the current model [-5.1, -1.4]; no difference at 30 days.
+- SHORT FORECASTS (score_mult.py short): against plain constant D -1.4% [-2.3, -0.1] at 3 days and against the wrong-state control -1.6% [-2.5, -0.4], same sign in both folds; gone by 7 days, reversed by 14. Against the current model no clear gain at any lead time (-0.6% [-1.3, +0.4] at 3 days). The 90% area holds 71% at 3 days. Reading: the state dependence of the random pushes is real for a few days; why it stops helping is not known. A first guess, that the longer error is something slower than white pushes, was tested and is NOT supported (spread_growth.py): error over spread (root mean square) falls from 1.37 / 1.72 at 3 days to 1.18 / 1.14 at 30 days (2010-14 / 2015-19), where a slow error needs a rise. The 3-day figure may be raised by tracking jumps. In the middle of the distribution D(x,v) is too narrow at 30 days (median error / median spread 1.20 / 1.05) and plain constant D is about right or too wide (0.98 / 0.79).
+- 2010-2019 has been used for many choices, so these are development scores. 2020-2026 was not touched.
+
+**3. Held positions.** Many recorded positions repeat the last one exactly. For icebergs covering 60 km or more in the 30 days around, 25% of daily steps in 1992-2014 are zero (QuikSCAT 31%, ERS 21%, NSCAT 13%, ASCAT 2.4%). Nonzero steps pile up at 4.46, 6.31, 8.93 and 9.98 km, so positions look rounded to a 4.46 km grid (inferred from the steps, not checked with the source).
+- Rounding explains about half of it (holds_rounding.py, steady motion rounded to that grid): at 3-5 km/day 17% zero days expected, 31% seen; at 5-8 km/day 5% and 20%; at 8-15 km/day 0% and 11%. The rest looks like stale reports: the step after a zero day is 1.6 to 2.3 times the mean daily distance.
+- SIMULATED tracks with 30% stale days (infer_holds.py, 10 seeds, truth friction 0.26, D 14.85): friction 0.377 +- 0.013 with infer(), 0.424 +- 0.009 linear; linear D 34.9. Held days dropped and bridged by uneven steps: infer() 0.264 +- 0.005, D 15.2. So bridging works there. With a true D(v): constant-D infer() 0.406 to 0.272; D(v) 0.195 with holds, 0.267 +- 0.016 bridged (7 of 10 converged; 0.333 on exact days).
+- That 0.267 is not a cure of the D(v) bias: on tracks without holds, dropping one day changes nothing (0.331), dropping 10% nothing (0.329), dropping 30% gives 0.286 +- 0.014 with only 5 of 10 converged (infer_gap.py).
+- HOLDS EXPLAIN (position noise near 0 with a huge D(v), as on the real tracks) FAILS: 0 of 10 seeds.
+- REAL tracks almost free of held days, 2010-2013 (holds_real.py, linear): 30% artificial holds raise D by 66% (all 5 seeds) and leave friction within its error (-9%). Taking the held days out again overshoots: D -39%, friction -25% on average, so it does not repair the linear fit. D there hangs on few days: the largest 1% of days carry about 45% of it.
+- REAL training tracks: taking out the 15,777 held days (13%) leaves the noise-cancelling estimate of D at 11.4 (10.9 before). So real held days do not inflate D the way the simulated ones do.
+- FORECAST WITH THE FORCE FITTED WITHOUT HELD DAYS (score_mult.py, H against the current model B, 2010-2019, moving icebergs): WORSE. +1.5% [+0.6, +2.3] at 30 days, +3.2% [+0.9, +4.7] at 90. By period +2.2% / +5.7% (2010-14) and +0.7% / +0.8% (2015-19, not clear). Stuck icebergs a little better: -1.4% [-2.2, -0.5] and -2.7% [-4.9, -0.7]. 90% area holds 90% / 87% (B 85% / 84%). The current model keeps the held days. These fits hold far less information (1200 / 1668 nats against 3615 / 4237); whether that is the reason was not tested.
+
+**4. infer() on 12 real tracks of 200 days, held days bridged by uneven steps (infer_cmp.py; 547 of 2400 positions held).**
+- Own bug: our light field expansion was read up to 35 km from its centre on bridged steps of up to 7 days and blew up. The bridged fits without the levelled-off field distance (option -s) are void: const-h, const-h-n, psf-h.
+- Converged, constant D, no |v|v: friction 0.519 +- 0.049 as recorded, 0.532 +- 0.058 bridged. Linear without |v|v: 0.416 +- 0.044 as recorded, 0.246 +- 0.067 with held days masked. So bridging does not move infer() here, and the two routes still disagree.
+- Constant D with |v|v, bridged and levelled (const-h-s): did NOT converge (138 iterations). By the rule: NOT CURED. As recorded it converges, but with the wrong sign on |v|v (+0.018).
+- The guess that |v|v is what breaks the bridged fit failed its first test (without it the fit also stopped, because of the field bug). With the field bug fixed, the fit without |v|v converges and the fit with it does not. One data set, seen after the fact.
+- D(v) (factor form), bridged and levelled (psf-h-s): did NOT converge (19 iterations). So neither D(v) fit on the real tracks converges, and nothing is read from its coefficients.
+
+**5. Is the noise that grows with speed made by tracking errors? (diff_check.py ... all errors; clean_control.py; score_mult.py, variant E)**
+- D refitted with the 13,597 suspect positions of track_errors.csv masked (11%): v v^T 0.088 / 0.084 (was 0.158 / 0.154), about 55% of its size, 7 standard errors from zero, kept in both folds. Constant 21.2 / 24.2, shallow -8.4 / -8.7, near coast -16.8 / -20.1, ice -11.1 / -12.5. The two folds now agree far better than before (they share the years to 2009, so this is not independent evidence).
+- Control, simulated tracks without errors, 5 seeds: the same scan keeps 72% of v v^T on average (single seeds 34% to 171%). By the rule SPEED NOISE SURVIVES. The size stays uncertain between about 0.08 and 0.16. In the control the scan also makes the estimate steadier: v v^T ranges 0.11-0.59 before and 0.16-0.20 after (truth 0.176), because a few extreme days no longer decide it.
+- Forecast with this D (E, moving icebergs): still WORSE than the current model, +1.6% [+1.1, +2.0] at 30 days and +1.9% [+0.1, +2.9] at 90; no clear difference from plain constant D at 90 days (+0.6% [-1.1, +2.1]) and +0.6% [+0.1, +1.4] at 30. 90% area holds 76-77%. At 3 days no longer a clear gain over plain noise (-0.7% [-1.5, +0.3]). So dirty tracks are not why D(x,v) forecasts worse.
+
+**Where this leaves us:** the current model stays: linear fit, held days kept, constant D with our place factors. D(x,v) is worth keeping as physics (random pushes grow with speed, and are weaker near the coast and in ice), not as a forecast ingredient. Eight versions were scored tonight on 2010-2019 (A, B, C, S, P, V, H, E); none beats the current model at 30 or 90 days.
+
+## 2026-12-30: nonlinear friction, and why linear and infer() disagree (friction.py, rules in PREREG of the same day)
+Small real sets (12 tracks x 200 days, J fold terms, fields held at one value per day, held days bridged for infer() and masked for linear). Friction = mean along v over the days' own fields.
+- **NONLINEAR FRICTION: NOT SUPPORTED.** Seven forms: |v|, Rayleigh-Helmholtz (v^2), v^2 with shallow/coast/ice, Gaussian kernels of v^2, saturating, v^2 relative to current and ice drift, second order in v with the depth and coast gradients. Linear route on QuikSCAT/ASCAT tracks (24 + 11 separate tracks, no more were left): none of the 13 added terms with usable errors passes 3 errors in either set. The kernel form gave no usable errors (not tested). Slip: the rule says 17 added terms, there are 16.
+- First 12 tracks (3 of them ERS): linear shows friction rising with speed (v^2 -0.025 +- 0.008), infer() falling (+0.02), and all 7 infer() fits did not converge. On clean tracks the linear rise is gone (-0.006 +- 0.010, then -0.008 +- 0.007 on 24). There infer() converges only for the current/ice-relative and the second-order form; the first gains 34 nats for 2 terms with friction FALLING with speed (-0.0193 +- 0.0012), while linear gives +0.009 +- 0.008. In the switchD sim infer() gains 13-17 nats for a false fall.
+- So no production fit and no forecast was run with nonlinear terms.
+- **The mismatch, open:** friction per day, linear / infer(): first 12 tracks 0.43 +- 0.04 / 0.75 +- 0.07; clean 12: 0.46 +- 0.03 / 0.53 +- 0.04; next clean 12: 0.42 +- 0.10 / 0.84 +- 0.09. Ratios 1.75, 1.17, 2.02; a right model gives 1.15 in simulation.
+- Explanations tried on real tracks, all FAILED by their rule: daily weather (+21.8 nats for 6 terms, needs 37; year-old control +3.0; gap unchanged), D varying with place or by track (infer() goes to zero position noise and friction 1.4-1.8), suspect positions out (0.40 / 0.68), filled days out (below), every 3rd day (0.53 to 0.43 and 0.84 to 0.69, 1.6 and 1.2 combined errors), one friction per track (0.42 / 0.66; second set not converged).
+- infer() is not stable on the real tracks: with every 2nd day the second set gives 1.51 with zero position noise. The first set at every 2nd day was not run: the held-field check failed (13% median error).
+- **NEW DATA FAULT: filled days.** 1992-1999 (ERS, NSCAT): about 36% of moving days lie exactly halfway between their neighbours, so they are linear interpolation in the source, not observations (3,029 positions, 3.2% of the moving set; 0.1-0.9% from 2000 on by sensor and year, 4% in 2000). They do not explain the mismatch: FILLED DAYS CONFIRMED failed on the next 12 clean tracks. Effect on the production fit: not tested.
+- Sims, true friction 0.26 (5 seeds each), infer()/linear ratio: linear 1.15, Rayleigh-Helmholtz truth 1.22, weakening truth 1.12, pushes lasting 2 days 2.27, D switching 1.14, both 1.18, filled days 1.21, position error with 3-day memory 1.11, rare big position errors (13 km on 5% of days) 1.17.
+- **Lead, not proof:** rare big position errors give the real pattern of the nonlinear fits in 5 of 5 seeds: false rise in linear, false fall in infer(), no convergence. They do not give the ratio. Pushes lasting 2 days give the ratio, not the pattern. Neither MATCHES alone by the written rule; for the two together, see below.
+- **Later the same day, the two noise faults together** (pushes lasting 2 days + rare big position errors; heavyslow, 5 seeds) REPRODUCE THE DATA by the 14:05 rule: ratio 3.0 (0.149 / 0.049), linear rising, infer() falling, no convergence in 5 of 5. This is the tenth noise or data fault simulated, and the size of the ratio was not tuned: a lead.
+- HUBER TEST VOID: the outlier option never took effect in infer(), so every number was identical to the plain fit (hub_*.csv and the simh runs in out/forces/friction are plain fits).
+- **Big position errors taken out** (friction.py letter p: over 4 robust sd off the line between the neighbours, two passes). In the sims it works for infer(): heavynoise converges 5 of 5 with no false slope (0.283 to 0.264), linear truth unchanged, a true Rayleigh-Helmholtz rise is kept at 80% (3 of 5 converged). The linear route recovers only 30% of a true rise, pruned or not, so its "nothing found" excludes strong v^2 friction, not weak.
+- **On the real tracks pruning FAILS its rule.** linear / infer(): 0.43 +- 0.04 / 0.45 +- 0.03 (realq, now agree), 0.31 +- 0.04 / 0.70 +- 0.06 (realqn), 0.33 +- 0.04 / 0.50 +- 0.03 (first 12). infer() still wants friction FALLING with speed: v^2 +0.030 +- 0.003 (converged, 32 nats), +0.026 and +0.037 (not converged); linear says rising: -0.012 +- 0.006, -0.014 +- 0.012, -0.024 +- 0.008. So big position errors are at most part of it.
+- Reading: no friction form reconciles the two routes. The class seems wrong in the noise (pushes with a memory, or bursts), which is not proven.
+
+**What is not on GitHub (2026-12-30).** The scripts covbasis/infer_*.py and covbasis/friction.py named above stay off GitHub because they use a method of SFI that is not released yet. Their results, failures included, are all in this log.
